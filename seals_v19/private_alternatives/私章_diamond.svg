@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="21.33mm" height="21.33mm" viewBox="0 0 512 512">
+<rect x="0" y="0" width="512" height="512" fill="white"/>
+<polygon points="416.72,416.72 94.28,416.72 94.28,94.28 416.72,94.28" fill="none" stroke="#BC0F11" stroke-width="24.00" stroke-linejoin="miter"/>
+<text x="149.90" y="255.50" font-family="'KaiTi','STKaiti',serif" font-size="192.00" fill="#BC0F11" text-anchor="middle" dominant-baseline="central" transform="rotate(45.00 149.90 255.50)">印</text>
+<text x="255.50" y="149.90" font-family="'KaiTi','STKaiti',serif" font-size="134.40" fill="#BC0F11" text-anchor="middle" dominant-baseline="central" transform="rotate(45.00 255.50 149.90)">李</text>
+<text x="361.10" y="255.50" font-family="'KaiTi','STKaiti',serif" font-size="134.40" fill="#BC0F11" text-anchor="middle" dominant-baseline="central" transform="rotate(45.00 361.10 255.50)">范</text>
+</svg>
