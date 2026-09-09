@@ -17,13 +17,13 @@ Thumbs.db
 debug_crops/
 ocr_debug/
 
-# Design exploration variants (kept only final v19)
-seals_v19_variants/
-seals_v19_fill_variants/
-seals_v19_edge_variants/
+# Design exploration drafts (kept only final)
+seals_drafts/
+seals_fill_drafts/
+seals_edge_drafts/
 
 # Temporary helper scripts (one-off renders/comparisons)
-make_v19.py
+make_seals.py
 generate_private_seal_extras.py
 create_final_comparison.py
 render_variants_png.py

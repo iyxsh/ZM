@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""印章 v19 —— 私章布局再优化（回归原图 L 形 / 品字形排布，协调三字比例）。
+"""印章生成 —— 私章布局优化（回归原图 L 形 / 品字形排布，协调三字比例）。
 
 本轮核心：用户反馈私章设计有问题。直接读 default.jpg 后确认：
   - 实际原图私章 = 单字「印」满铺 20mm 方章（古典篆刻「一字印」款）
@@ -19,7 +19,7 @@ import os, math, re
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = "seals_v19"
+OUT = "seals"
 os.makedirs(OUT, exist_ok=True)
 PPM = 24.0
 MARGIN_PX = 16
@@ -70,7 +70,7 @@ SPECS = {
     ),
     "私章": dict(
         kind="square", S_mm=20.0, border_mm=1.0, stamp="印", name="李范", ink="#BC0F11",
-        layout="L",  # "L" = upright 方章 L 形（v19 默认）; "diamond" = 旋转 45° 复刻原图
+        layout="L",  # "L" = upright 方章 L 形（默认）; "diamond" = 旋转 45° 复刻原图
     ),
 }
 
@@ -812,7 +812,7 @@ def main():
         )
     open(f"{OUT}/preview.html", "w", encoding="utf-8").write(
         f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
-<title>印章 v19</title>
+<title>印章生成</title>
 <style>
 body{{font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f5f7;padding:22px;color:#222;margin:0}}
 h2{{font-size:17px;margin:0 0 18px;color:#333}}
@@ -822,7 +822,7 @@ figure{{margin:0;background:#fff;border:1px solid #e2e4e8;border-radius:10px;pad
 .stage svg{{max-width:100%;max-height:100%}}
 figcaption{{margin-top:8px;font-size:13px;color:#444}}
 </style></head><body>
-<h2>印章 v19 — 私章 L 形布局优化 · 五角星顶点朝下(旋转180°) · 圆章/发票三环分层</h2>
+<h2>印章 — 私章主印+款识 · 五角星顶点朝下(旋转180°) · 圆章/发票三环分层</h2>
 <div class="grid">{"".join(cards)}</div>
 </body></html>"""
     )
@@ -863,7 +863,7 @@ figcaption{{margin-top:8px;font-size:13px;color:#444}}
         )
         bg.paste(im, (x, y))
         x += im.width + 26
-    bg.save(f"{OUT}/montage_v17.png", "PNG")
+    bg.save(f"{OUT}/montage.png", "PNG")
     print("Output:", OUT)
 
 
