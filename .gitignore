@@ -1,0 +1,38 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+
+# Tool caches
+.ruff_cache/
+.venv/
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary debug outputs
+debug_crops/
+ocr_debug/
+
+# Design exploration variants (kept only final v19)
+seals_v19_variants/
+seals_v19_fill_variants/
+seals_v19_edge_variants/
+
+# Temporary helper scripts (one-off renders/comparisons)
+make_v19.py
+generate_private_seal_extras.py
+create_final_comparison.py
+render_variants_png.py
+render_fill_variants.py
+render_edge_variants.py
+compare_private_seal_layouts.py
+
+# Work buddy memory (session specific)
+.workbuddy/
+
+# Dumate deliveries (generated)
+.dumate/deliveries/
