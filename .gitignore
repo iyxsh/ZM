@@ -22,6 +22,10 @@ seals_drafts/
 seals_fill_drafts/
 seals_edge_drafts/
 
+# CLI / console default output dirs (regenerable)
+seals_out/
+_sample/
+
 # Temporary helper scripts (one-off renders/comparisons)
 make_seals.py
 generate_private_seal_extras.py

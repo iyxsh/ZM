@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>印章管理台（离线版）</title>
+<style>
+  :root{--bg:#f5f6f8;--panel:#fff;--line:#e3e6ea;--ink:#222;--muted:#6b7280;--accent:#b01f24;--accent2:#2563eb}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:14px 20px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+  header h1{font-size:17px;margin:0}
+  header .tag{font-size:12px;color:var(--muted);background:#eef2f7;padding:2px 8px;border-radius:10px}
+  .layout{display:grid;grid-template-columns:270px 1fr;min-height:calc(100vh - 53px)}
+  /* 左侧模板树 */
+  .side{background:#fff;border-right:1px solid var(--line);overflow:auto;padding:10px 0}
+  .side h3{margin:10px 14px 6px;font-size:12px;color:var(--muted);text-transform:none;letter-spacing:.5px}
+  .tpl{padding:9px 14px;cursor:pointer;border-left:3px solid transparent}
+  .tpl:hover{background:#f3f5f8}
+  .tpl.active{background:#fdecec;border-left-color:var(--accent);color:var(--accent);font-weight:600}
+  .tpl small{display:block;color:var(--muted);font-weight:400;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 右侧主区 */
+  .main{padding:18px 22px;overflow:auto}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.grid2{grid-template-columns:1fr}.layout{grid-template-columns:1fr}}
+  .info h2{margin:0 0 4px;font-size:18px}
+  .info .desc{color:var(--muted);margin:4px 0}
+  .info .std{font-size:12px;background:#f3f6fb;border:1px solid #e3ebf6;border-radius:8px;padding:8px 10px;color:#334}
+  .preview-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fafbfc;border:1px dashed #d8dde3;border-radius:10px;min-height:340px;padding:12px}
+  .preview-wrap svg{max-width:100%;max-height:320px}
+  .form label{display:block;margin:10px 0 4px;font-weight:600;font-size:13px}
+  .form .hint{color:var(--muted);font-weight:400;font-size:11px}
+  .form input,.form select{width:100%;padding:7px 9px;border:1px solid #cdd3da;border-radius:7px;font:inherit}
+  .form input:focus,.form select:focus{outline:2px solid #f3b3b6;border-color:var(--accent)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  button{font:inherit;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;padding:8px 14px;border-radius:8px}
+  button.ghost{background:#fff;color:var(--accent)}
+  button.blue{border-color:var(--accent2);background:var(--accent2)}
+  .preset-list{display:flex;gap:10px;flex-wrap:wrap}
+  .preset-list .p{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;min-width:200px}
+  .preset-list .p:hover{border-color:var(--accent)}
+  .preset-list .p b{color:var(--accent)}
+  .preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:10px}
+  .preset-grid figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+  .preset-grid svg{max-width:100%;max-height:200px}
+  .preset-grid figcaption{font-size:12px;color:#444;margin-top:6px}
+  .ok{color:#0a7d3b}.warn{color:#b45309}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+  details summary{cursor:pointer;font-weight:600;margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>印章管理台</h1>
+  <span class="tag">离线版 · 无需服务器 · 双击本文件用浏览器打开</span>
+  <span class="tag" id="ver">v1</span>
+</header>
+<div class="layout">
+  <aside class="side" id="side"></aside>
+  <main class="main">
+    <div class="card info" id="infoCard"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="preview-wrap" id="preview"></div>
+        <div class="btns">
+          <button id="dlSvg">下载 SVG</button>
+          <button class="ghost" id="dlPng">下载 PNG</button>
+          <button class="blue" id="dlBoth">下载 SVG+PNG</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">参数（修改即时预览）</h3>
+        <div class="form" id="form"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">批量预设（套章）</h3>
+      <div class="preset-list" id="presetList"></div>
+      <div id="presetResult"></div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>项目配置存取（保存 / 加载 JSON，无需服务器）</summary>
+        <p class="hint">把当前选中的模板+参数存为 JSON 文件，或加载之前保存的 JSON 还原。全部在浏览器本地完成。</p>
+        <div class="btns">
+          <button class="ghost" id="saveProj">保存当前为 JSON</button>
+          <button class="ghost" id="loadProj">加载 JSON 文件</button>
+          <input type="file" id="fileProj" accept="application/json" style="display:none">
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>规范依据（本轮联网调研摘要）</summary>
+        <pre id="stdRef" style="white-space:pre-wrap;font-size:12px;color:#334;line-height:1.7"></pre>
+      </details>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* =========================================================================
+ *  印章渲染引擎（与 Python seal_core.py 同源的纯 JS 移植，离线可运行）
+ *  仅依赖标准浏览器 API，无任何外部资源。
+ * ========================================================================= */
+const PPM = 24, MARGIN = 16;
+
+function fontCss(tag){
+  return ({
+    song:     "'STZhongsong','SimSun',serif",
+    fangsong: "'FangSong','STFangsong','SimSun',serif",
+    kai:      "'KaiTi','STKaiti',serif",
+    arial:    "Arial, sans-serif"
+  })[tag] || "'SimSun',serif";
+}
+
+function geom(spec){
+  const g = {};
+  const shape = spec.shape;
+  if(shape==="circle"){
+    const D = spec.size_mm*PPM;
+    g.W = g.H = Math.round(D + 2*MARGIN);
+    g.cx = g.cy = (g.W-1)/2;
+    g.R = D/2;
+    const bw = spec.border_mm*PPM;
+    g.Rb = g.R - bw/2;
+    g.Rx_in = g.Rb - bw/2; g.Ry_in = g.Rb - bw/2;
+  } else if(shape==="ellipse"){
+    const Wp = spec.size_mm*PPM;
+    const Hp = (spec.size_mm_h||spec.size_mm)*PPM;
+    g.W = Math.round(Wp + 2*MARGIN);
+    g.H = Math.round(Hp + 2*MARGIN);
+    g.cx = (g.W-1)/2; g.cy = (g.H-1)/2;
+    g.Rx = Wp/2; g.Ry = Hp/2;
+    const bw = spec.border_mm*PPM;
+    g.Rx_in = g.Rx - bw/2; g.Ry_in = g.Ry - bw/2;
+  } else { // square
+    const S = spec.size_mm*PPM;
+    g.W = g.H = Math.round(S + 2*MARGIN);
+    g.cx = g.cy = (g.W-1)/2;
+    g.S = S/2;
+    const bw = spec.border_mm*PPM;
+    g.S_in = g.S - bw/2;
+  }
+  return g;
+}
+
+function ringCharsFull(text, r, cx, cy, head=1, tail=1, seam=180){
+  const n_text=text.length, n_gap=head+tail;
+  let N=n_text+n_gap; if(N<2){N=2; n_gap=Math.max(0,2-n_text);}
+  const pitch=360/N, out=[];
+  for(let i=0;i<N;i++){
+    const th_deg=seam+(i+0.5-N/2)*pitch, th=th_deg*Math.PI/180;
+    const x=cx+r*Math.sin(th), y=cy-r*Math.cos(th), rot=th_deg;
+    if(i<head||i>=N-tail) out.push([null,x,y,rot]);
+    else out.push([text[i-head],x,y,rot]);
+  }
+  return out;
+}
+
+function ellipseRingFull(text, Rx, Ry, cx, cy, head=1, tail=1, seam=180){
+  const ns=2400, ths=[];
+  for(let i=0;i<ns;i++) ths.push(2*Math.PI*i/(ns-1));
+  const px=[],py=[];
+  for(let i=0;i<ns;i++){ px.push(Rx*Math.sin(ths[i])); py.push(-Ry*Math.cos(ths[i])); }
+  const cum=[0];
+  for(let i=1;i<ns;i++){ const dx=px[i]-px[i-1], dy=py[i]-py[i-1]; cum.push(cum[i-1]+Math.hypot(dx,dy)); }
+  const total=cum[ns-1], N=text.length+head+tail;
+  const pitch=360/N, out=[];
+  for(let i=0;i<N;i++){
+    const th_deg=seam+(i+0.5-N/2)*pitch, t=(th_deg%360)/360, target=t*total;
+    let idx=0; while(idx<ns-1 && cum[idx]<target) idx++;
+    const x=cx+Rx*Math.sin(ths[idx]), y=cy-Ry*Math.cos(ths[idx]), rot=th_deg;
+    if(i<head||i>=N-tail) out.push([null,x,y,rot]);
+    else out.push([text[i-head],x,y,rot]);
+  }
+  return out;
+}
+
+function arcEven(text, rx, ry, cx, cy, span=150, center=0){
+  const n=text.length;
+  if(n===1){
+    const th=center*Math.PI/180, x=cx+rx*Math.sin(th), y=cy-ry*Math.cos(th);
+    const nx=Math.sin(th)/rx, ny=-Math.cos(th)/ry, rot=Math.atan2(nx,ny)*180/Math.PI;
+    return [[text[0],x,y,rot]];
+  }
+  const start=(center-span/2)*Math.PI/180, end=(center+span/2)*Math.PI/180, ns=Math.max(200,n*20);
+  const ths=[]; for(let i=0;i<ns;i++) ths.push(start+(end-start)*i/(ns-1));
+  const ds=[], cum=[0];
+  for(let i=0;i<ns;i++){ const dx=rx*Math.cos(ths[i]), dy=ry*Math.sin(ths[i]); ds.push(Math.hypot(dx,dy)); }
+  for(let i=1;i<ns;i++) cum.push(cum[i-1]+ds[i-1]);
+  const total=cum[ns-1]+ds[ns-1], out=[];
+  for(let i=0;i<n;i++){
+    const target=(i+0.5)/n*total;
+    let idx=0; while(idx<ns-1 && cum[idx]<target) idx++;
+    const th=ths[idx], x=cx+rx*Math.sin(th), y=cy-ry*Math.cos(th);
+    const nx=Math.sin(th)/rx, ny=-Math.cos(th)/ry, rot=Math.atan2(nx,ny)*180/Math.PI;
+    out.push([text[i],x,y,rot]);
+  }
+  return out;
+}
+
+function starPts(cx, cy, Rout, orientation="down"){
+  const base=Math.PI/2 + (orientation==="up"?0:Math.PI);
+  const pts=[];
+  for(let i=0;i<10;i++){
+    const ang=base - i*Math.PI/5, rad=(i%2===0)?Rout:Rout*0.382;
+    pts.push([cx+rad*Math.cos(ang), cy-rad*Math.sin(ang)]);
+  }
+  return pts;
+}
+
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+function buildSVG(spec, title){
+  const g=geom(spec), cx=g.cx, cy=g.cy, ink=spec.ink, f="{:.2f}".replace; // placeholder
+  const F=(v)=>v.toFixed(2);
+  const e=[`<rect x="0" y="0" width="${g.W}" height="${g.H}" fill="white"/>`];
+  function txt(x,y,s,fs,rot,fontTag){
+    return `<text x="${F(x)}" y="${F(y)}" font-family="${fontCss(fontTag)}" font-size="${F(fs)}" fill="${ink}" text-anchor="middle" dominant-baseline="central" transform="rotate(${F(rot)} ${F(x)} ${F(y)})">${esc(s)}</text>`;
+  }
+  if(spec.shape==="circle"){
+    const Rb=g.Rb, bw=spec.border_mm*PPM;
+    e.push(`<circle cx="${F(cx)}" cy="${F(cy)}" r="${F(Rb)}" fill="none" stroke="${ink}" stroke-width="${F(bw)}"/>`);
+    const sep_w=Math.max(1.2,0.003*Rb);
+    for(const sr of (spec.separators||[])) e.push(`<circle cx="${F(cx)}" cy="${F(cy)}" r="${F(sr*Rb)}" fill="none" stroke="${ink}" stroke-width="${F(sep_w)}"/>`);
+    for(const a of (spec.arcs||[])){
+      const r=a.r_ratio*Rb, fs=a.font_size_mm*PPM, ft=a.font||spec.font||"song";
+      const placed = (a.arc==="full")? ringCharsFull(a.text,r,cx,cy,a.head_space||1,a.tail_space||1,a.seam_deg||180)
+                                     : arcEven(a.text,r,r,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180));
+      for(const [ch,x,y,rot] of placed){ if(ch===null) continue; e.push(txt(x,y,ch,fs,rot,ft)); }
+    }
+    for(const s of (spec.straights||[])){
+      const y=cy+s.y_ratio*Rb, fs=s.font_size_mm*PPM, ft=s.font||spec.font||"song";
+      e.push(`<text x="${F(cx)}" y="${F(y)}" font-family="${fontCss(ft)}" font-size="${F(fs)}" fill="${ink}" text-anchor="middle" dominant-baseline="central">${esc(s.text)}</text>`);
+    }
+    if(spec.center_text){
+      const ct=spec.center_text;
+      e.push(`<text x="${F(cx)}" y="${F(cy)}" font-family="${fontCss(ct.font||'arial')}" font-size="${F(ct.font_size_mm*PPM)}" fill="${ink}" text-anchor="middle" dominant-baseline="central">${esc(ct.text)}</text>`);
+    }
+    if(spec.star){
+      const st=spec.star, rp=st.diameter_mm*PPM/2;
+      const d="M "+starPts(cx,cy,rp,st.orientation||"down").map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
+      e.push(`<path d="${d}" fill="${ink}"/>`);
+    }
+  } else if(spec.shape==="ellipse"){
+    const Rx_in=g.Rx_in, Ry_in=g.Ry_in, bw=spec.border_mm*PPM, asp=Rx_in/Ry_in;
+    e.push(`<ellipse cx="${F(cx)}" cy="${F(cy)}" rx="${F(Rx_in)}" ry="${F(Ry_in)}" fill="none" stroke="${ink}" stroke-width="${F(bw)}"/>`);
+    const sep_w=Math.max(1.2,0.004*Ry_in);
+    for(const sr of (spec.separators||[])){
+      const ry=sr*Ry_in, rx=ry*asp;
+      e.push(`<ellipse cx="${F(cx)}" cy="${F(cy)}" rx="${F(rx)}" ry="${F(ry)}" fill="none" stroke="${ink}" stroke-width="${F(sep_w)}"/>`);
+    }
+    for(const a of (spec.arcs||[])){
+      const ry=a.r_ratio*Ry_in, rx=ry*asp, fs=a.font_size_mm*PPM, ft=a.font||spec.font||"song";
+      const placed = (a.arc==="full")? ellipseRingFull(a.text,rx,ry,cx,cy,a.head_space||1,a.tail_space||1,a.seam_deg||180)
+                                     : arcEven(a.text,rx,ry,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180));
+      for(const [ch,x,y,rot] of placed){ if(ch===null) continue; e.push(txt(x,y,ch,fs,rot,ft)); }
+    }
+    for(const s of (spec.straights||[])){
+      const y=cy+s.y_ratio*Ry_in, fs=s.font_size_mm*PPM, ft=s.font||spec.font||"song";
+      e.push(`<text x="${F(cx)}" y="${F(y)}" font-family="${fontCss(ft)}" font-size="${F(fs)}" fill="${ink}" text-anchor="middle" dominant-baseline="central">${esc(s.text)}</text>`);
+    }
+    if(spec.center_text){
+      const ct=spec.center_text;
+      e.push(`<text x="${F(cx)}" y="${F(cy)}" font-family="${fontCss(ct.font||'arial')}" font-size="${F(ct.font_size_mm*PPM)}" fill="${ink}" text-anchor="middle" dominant-baseline="central">${esc(ct.text)}</text>`);
+    }
+    if(spec.star){
+      const st=spec.star, rp=st.diameter_mm*PPM/2;
+      const d="M "+starPts(cx,cy,rp,st.orientation||"down").map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
+      e.push(`<path d="${d}" fill="${ink}"/>`);
+    }
+  } else { // square
+    const S=g.S, bw=spec.border_mm*PPM, side=2*S;
+    e.push(`<rect x="${F(cx-S+bw/2)}" y="${F(cy-S+bw/2)}" width="${F(2*S-bw)}" height="${F(2*S-bw)}" fill="none" stroke="${ink}" stroke-width="${F(bw)}"/>`);
+    for(const c of (spec.cells||[])){
+      const x=cx+(c.x-0.5)*(2*g.S_in), y=cy+(c.y-0.5)*(2*g.S_in), fs=c.size*(2*g.S_in), ft=c.font||spec.font||"song";
+      e.push(`<text x="${F(x)}" y="${F(y)}" font-family="${fontCss(ft)}" font-size="${F(fs)}" fill="${ink}" text-anchor="middle" dominant-baseline="central" transform="rotate(${F(c.rot||0)} ${F(x)} ${F(y)})">${esc(c.text)}</text>`);
+    }
+  }
+  const mm_w=(g.W/PPM).toFixed(2), mm_h=(g.H/PPM).toFixed(2);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${mm_w}mm" height="${mm_h}mm" viewBox="0 0 ${g.W} ${g.H}">\n${e.join("\n")}\n</svg>`;
+}
+
+/* =========================================================================
+ *  模板库（与 Python templates.py 同源；build 返回与 seal_core 一致的 spec）
+ * ========================================================================= */
+const CONTEXT = {
+  company:"信阳市羊山新区易雅熙世科技有限公司", number:"4115090034121",
+  tax:"91411500MAEL6TU98U", name:"李范", stamp:"印",
+  invoice_bottom:"发票专用章", contract_bottom:"合同专用章", finance_bottom:"财务专用章"
+};
+const _star = (d)=>({diameter_mm:d, orientation:"down"});
+
+function current_official(p){ const s=42,b=1.2,ink="#A93233",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"song",star:_star(2*0.295*Rb),separators:[0.355,0.600],arcs:[
+  {text:p.company,r_ratio:0.750,font_size_mm:0.170*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
+  {text:p.number,r_ratio:0.470,font_size_mm:0.100*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}]}; }
+function _curSpec(p,s,b,ink,sn){ const Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"song",star:_star(2*0.240*Rb),separators:[0.300,0.445,0.650],arcs:[
+  {text:sn,r_ratio:0.775,font_size_mm:0.165*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
+  {text:p.company,r_ratio:0.545,font_size_mm:0.135*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
+  {text:p.number,r_ratio:0.360,font_size_mm:0.095*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}]}; }
+function current_contract(p){ return _curSpec(p,42,1.2,"#C03837",p.contract_bottom||"合同专用章"); }
+function current_finance(p){ return _curSpec(p,38,1.1,"#A93333",p.finance_bottom||"财务专用章"); }
+function current_invoice(p){ const W=40,H=30,b=1.0,ink="#D23938",Ry_in=H/2-b-0.018*(H/2); return {shape:"ellipse",size_mm:W,size_mm_h:H,border_mm:b,ink,font:"song",separators:[((0.850+0.585)/2),((0.585+0.400)/2)],arcs:[
+  {text:p.invoice_bottom||"发票专用章",r_ratio:0.850,font_size_mm:0.260*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
+  {text:p.company,r_ratio:0.585,font_size_mm:0.190*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
+  {text:p.tax,r_ratio:0.400,font_size_mm:0.132*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"arial"}]}; }
+function current_private(p){ const name=p.name||"李范"; return {shape:"square",size_mm:20,border_mm:1.0,ink:"#BC0F11",font:"kai",cells:[
+  {text:p.stamp||"印",x:0.32,y:0.50,size:0.54,rot:0,font:"kai"},
+  {text:name[0]||"",x:0.72,y:0.34,size:0.30,rot:0,font:"kai"},
+  {text:name[1]||"",x:0.72,y:0.66,size:0.30,rot:0,font:"kai"}]}; }
+
+function official_round(p){ const s=42,b=1.0,ink="#B01F24",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"fangsong",star:_star(14),separators:[0.34,0.60],arcs:[
+  {text:p.company,r_ratio:0.74,font_size_mm:7.0,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"},
+  {text:p.number||"",r_ratio:0.46,font_size_mm:5.0,arc:"bottom",span_deg:150,center_deg:180,font:"song"}]}; }
+function contract_round(p){ const s=42,b=1.0,ink="#B01F24",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"fangsong",star:_star(14),separators:[0.34],arcs:[
+  {text:p.company,r_ratio:0.72,font_size_mm:7.0,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"}],
+  straights:[{text:p.contract_bottom||"合同专用章",y_ratio:0.60,font_size_mm:7.0,font:"fangsong"}]}; }
+function finance_round(p){ const s=38,b=1.0,ink="#B01F24",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"fangsong",star:_star(12),separators:[0.32,0.50,0.66],arcs:[
+  {text:p.finance_bottom||"财务专用章",r_ratio:0.78,font_size_mm:6.0,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"},
+  {text:p.company,r_ratio:0.55,font_size_mm:6.0,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"},
+  {text:p.number||"",r_ratio:0.36,font_size_mm:4.5,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}]}; }
+function finance_square(p){ const chars=p.finance_bottom||"财务专用章"; const pos=[[0.30,0.30],[0.70,0.30],[0.30,0.70],[0.70,0.70]],cells=[]; for(let i=0;i<Math.min(4,chars.length);i++){cells.push({text:chars[i],x:pos[i][0],y:pos[i][1],size:0.34,rot:0,font:"song"});} return {shape:"square",size_mm:25,border_mm:1.0,ink:"#B01F24",font:"song",cells}; }
+function invoice_ellipse(p){ const W=40,H=30,b=1.0,ink="#C0392B",Ry_in=H/2-b-0.018*(H/2); return {shape:"ellipse",size_mm:W,size_mm_h:H,border_mm:b,ink,font:"fangsong",separators:[0.42],center_text:{text:p.tax||"",font_size_mm:3.7,font:"arial"},arcs:[
+  {text:p.company,r_ratio:0.64,font_size_mm:4.2,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"}],
+  straights:[{text:p.invoice_bottom||"发票专用章",y_ratio:0.80,font_size_mm:4.6,font:"fangsong"}]}; }
+function legal_private(p){ let name=p.name||"李范", full=(name.length>=3)?name+"印":name+"之印"; full=full.slice(0,4); const pos=[[0.72,0.30],[0.72,0.70],[0.30,0.30],[0.30,0.70]],cells=[]; for(let i=0;i<full.length;i++){cells.push({text:full[i],x:pos[i][0],y:pos[i][1],size:0.34,rot:0,font:"kai"});} return {shape:"square",size_mm:20,border_mm:1.0,ink:"#B01F24",font:"kai",cells}; }
+function generic_round(p){ const s=parseFloat(p.size_mm||42),b=parseFloat(p.border_mm||1.0),ink=p.ink||"#B01F24",Rb=s/2-b/2; const star=p.star===false?null:_star(parseFloat(p.star_d_mm||14)); const sn=p.spec_name||""; const arcs=[]; if(sn) arcs.push({text:sn,r_ratio:0.78,font_size_mm:parseFloat(p.fs_spec||6.5),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"}); arcs.push({text:p.company,r_ratio:sn?0.55:0.74,font_size_mm:parseFloat(p.fs_name||7.0),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"}); if(p.number) arcs.push({text:p.number,r_ratio:sn?0.36:0.46,font_size_mm:parseFloat(p.fs_num||5.0),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}); const seps=sn?[0.32,0.50,0.66]:[0.34,0.60]; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"fangsong",star,separators:seps,arcs}; }
+function generic_square(p){ const size=parseFloat(p.size_mm||20),b=parseFloat(p.border_mm||1.0),ink=p.ink||"#B01F24"; let chars=(p.chars||"印").replace(/,/g,"").split("").filter(c=>c.trim()); const layout=p.layout||"single",cells=[]; if(layout==="grid2x2"){const pos=[[0.30,0.30],[0.70,0.30],[0.30,0.70],[0.70,0.70]]; for(let i=0;i<Math.min(4,chars.length);i++) cells.push({text:chars[i],x:pos[i][0],y:pos[i][1],size:0.34,rot:0,font:"kai"});} else if(layout==="vertical"){const n=chars.length; for(let i=0;i<n;i++){const y=0.5+(i-(n-1)/2)*0.30; cells.push({text:chars[i],x:0.5,y,size:0.30,rot:0,font:"kai"});}} else {cells.push({text:chars[0]||"印",x:0.5,y:0.5,size:0.66,rot:0,font:"kai"});} return {shape:"square",size_mm:size,border_mm:b,ink,font:"kai",cells}; }
+
+const TEMPLATES = {
+  current_official:{title:"单位公章（当前样式）",category:"当前样式",build:current_official,desc:"复刻原项目公章外观：圆⌀42，名称+13位编码双环，五角星。",standard:"保留模板：原 extract_seals.py 外观",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$"}]},
+  current_contract:{title:"合同专用章（当前样式）",category:"当前样式",build:current_contract,desc:"复刻原项目合同章：圆⌀42，合同专用章外环+名称+编码。",standard:"保留模板：原 extract_seals.py 外观",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$"},{name:"contract_bottom",label:"专用章名",kind:"text",default:"合同专用章"}]},
+  current_finance:{title:"财务专用章（当前样式）",category:"当前样式",build:current_finance,desc:"复刻原项目财务章：圆⌀38，财务专用章外环+名称+编码。",standard:"保留模板：原 extract_seals.py 外观",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$"},{name:"finance_bottom",label:"专用章名",kind:"text",default:"财务专用章"}]},
+  current_invoice:{title:"发票专用章（当前样式）",category:"当前样式",build:current_invoice,desc:"复刻原项目发票章：椭圆40×30，发票专用章外环+名称+税号。",standard:"保留模板：原 extract_seals.py 外观",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"tax",label:"18位税号",kind:"text",default:CONTEXT.tax,pattern:"^[0-9A-Z]{18}$"},{name:"invoice_bottom",label:"专用章名",kind:"text",default:"发票专用章"}]},
+  current_private:{title:"法定代表人名章（当前样式）",category:"当前样式",build:current_private,desc:"复刻原项目私章：方20²，印主字+姓名款识(L形)。",standard:"保留模板：原 extract_seals.py 外观",
+    params:[{name:"name",label:"姓名",kind:"text",default:CONTEXT.name},{name:"stamp",label:"主字",kind:"text",default:"印"}]},
+
+  official_round:{title:"单位公章（国标）",category:"国标模板",build:official_round,desc:"圆⌀42，五角星⌀14朝下，单位名称环排+13位备案编码下弧。",standard:"[1]国发〔1999〕25号；[3]多地采购公告",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$",optional:true}]},
+  contract_round:{title:"合同专用章（国标）",category:"国标模板",build:contract_round,desc:"圆⌀42，五角星⌀14朝下，单位名称环排+横排'合同专用章'。",standard:"[3]伊春公告：五角星下横排'合同专用章'",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"contract_bottom",label:"专用章名",kind:"text",default:"合同专用章"}]},
+  finance_round:{title:"财务专用章（圆·国标）",category:"国标模板",build:finance_round,desc:"圆⌀38，五角星⌀12朝下，专用章名外环+单位名称+编码。",standard:"[3]横峰/万年公告：圆形⌀38/⌀36",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$",optional:true},{name:"finance_bottom",label:"专用章名",kind:"text",default:"财务专用章"}]},
+  finance_square:{title:"财务专用章（方·国标）",category:"国标模板",build:finance_square,desc:"方25²，四字网格(财务专用章)。",standard:"[3]伊春/湾里公告：方形25×25",
+    params:[{name:"finance_bottom",label:"专用章名(≤4字)",kind:"text",default:"财务专用章"}]},
+  invoice_ellipse:{title:"发票专用章（国标）",category:"国标模板",build:invoice_ellipse,desc:"椭圆40×30，税号居中(Arial)+单位名称环排+横排'发票专用章'。",standard:"[2]国家税务总局公告2011年第7号",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"tax",label:"18位税号",kind:"text",default:CONTEXT.tax,pattern:"^[0-9A-Z]{18}$"},{name:"invoice_bottom",label:"专用章名",kind:"text",default:"发票专用章"}]},
+  legal_private:{title:"法定代表人名章（国标）",category:"国标模板",build:legal_private,desc:"方20²，楷体，姓名+印/之印，自右向左竖排。",standard:"[1]国发〔1999〕25号",
+    params:[{name:"name",label:"姓名(2~3字)",kind:"text",default:CONTEXT.name}]},
+  generic_round:{title:"通用圆形章（自由配置）",category:"通用",build:generic_round,desc:"自定义直径/边框/五角星 + 专用章名(可选)/单位名/编码。",standard:"自由模板",
+    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"size_mm",label:"直径(mm)",kind:"float",default:42.0},{name:"border_mm",label:"边框(mm)",kind:"float",default:1.0},{name:"star",label:"是否五角星",kind:"bool",default:true},{name:"star_d_mm",label:"星直径(mm)",kind:"float",default:14.0},{name:"spec_name",label:"专用章名(可选)",kind:"text",default:"",optional:true},{name:"number",label:"13位编码(可选)",kind:"text",default:"",optional:true},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
+  generic_square:{title:"通用方章（自由配置）",category:"通用",build:generic_square,desc:"自定义边长/边框 + 1~4 字(布局: single/grid2x2/vertical)。",standard:"自由模板",
+    params:[{name:"chars",label:"字(,分隔,≤4)",kind:"text",default:"印"},{name:"layout",label:"布局",kind:"choice",choices:["single","grid2x2","vertical"],default:"single"},{name:"size_mm",label:"边长(mm)",kind:"float",default:20.0},{name:"border_mm",label:"边框(mm)",kind:"float",default:1.0},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]}
+};
+
+const PRESETS = {
+  current:{title:"当前样式全套（5枚）",desc:"复刻原项目：公章/合同/财务/发票/私章。",items:[
+    ["current_official",{company:CONTEXT.company,number:CONTEXT.number}],
+    ["current_contract",{company:CONTEXT.company,number:CONTEXT.number,contract_bottom:"合同专用章"}],
+    ["current_finance",{company:CONTEXT.company,number:CONTEXT.number,finance_bottom:"财务专用章"}],
+    ["current_invoice",{company:CONTEXT.company,tax:CONTEXT.tax,invoice_bottom:"发票专用章"}],
+    ["current_private",{name:CONTEXT.name,stamp:"印"}]]},
+  standard_company:{title:"国标准确全套（5枚）",desc:"单位公章/合同/财务(圆)/发票/法人章，按调研规范尺寸。",items:[
+    ["official_round",{company:CONTEXT.company,number:CONTEXT.number}],
+    ["contract_round",{company:CONTEXT.company}],
+    ["finance_round",{company:CONTEXT.company,number:CONTEXT.number}],
+    ["invoice_ellipse",{company:CONTEXT.company,tax:CONTEXT.tax}],
+    ["legal_private",{name:CONTEXT.name}]]}
+};
+
+const STD_REF = `[1] 国发〔1999〕25号《国务院关于国家行政机关和企业事业单位社会团体印章管理的规定》
+    - 单位公章：圆形，直径按级别4.2~6cm，中央刊五角星(省部级以上刊国徽)，名称自左而右环行。
+    - 法定代表人名章：方形20×20mm，楷体/隶书，2字姓名+之印 / 3字姓名+印 自右向左竖排。
+[2] 国家税务总局公告2011年第7号《发票专用章式样》
+    - 椭圆，长轴40mm、短轴30mm、边宽1mm，印色红。中央刊税号(18位,Arial,3.7mm)；
+      外刊单位名称(仿宋,4.2mm)；下刊"发票专用章"(4.6mm)；多枚时正下方刊顺序编码(1)(2)。
+[3] 多地政府采购公告（玉山/伊春/达州/横峰/万年/崇仁/临川/湾里/潜山）
+    - 企业公章：圆⌀42,边框1~1.2mm,五角星⌀14,名称环排+13位备案编码下弧,宋体。
+    - 合同专用章：圆⌀42,五角星,名称环排+横排"合同专用章"。
+    - 财务专用章：圆⌀38 或 方25²（地区差异），专用章名+名称/编码。
+    - 发票专用章：椭圆40×30,税号居中+名称环排+"发票专用章"。
+注意：各地公安备案细则存在差异；正式刻制须遵当地备案要求。本工具仅作样式生成参考。`;
+
+/* ======================= UI（仅在浏览器中运行） ======================= */
+if (typeof document !== "undefined") {
+  document.addEventListener("DOMContentLoaded", function(){
+    const $ = (id)=>document.getElementById(id);
+    let curTpl = "current_official";
+    let curParams = {};
+
+    // 左侧模板树
+    const cats = {};
+    for(const id in TEMPLATES){ (cats[TEMPLATES[id].category] ||= []).push(id); }
+    const side = $("side");
+    for(const cat in cats){
+      const h=document.createElement("h3"); h.textContent=cat; side.appendChild(h);
+      for(const id of cats[cat]){
+        const d=document.createElement("div"); d.className="tpl"; d.dataset.id=id;
+        d.innerHTML = `${TEMPLATES[id].title}<small>${TEMPLATES[id].desc}</small>`;
+        d.onclick=()=>selectTpl(id);
+        side.appendChild(d);
+      }
+    }
+
+    // 预设列表
+    const pl=$("presetList");
+    for(const pid in PRESETS){
+      const p=PRESETS[pid];
+      const d=document.createElement("div"); d.className="p";
+      d.innerHTML=`<b>${p.title}</b><div class="hint">${p.desc}</div>`;
+      d.onclick=()=>runPreset(pid);
+      pl.appendChild(d);
+    }
+    $("stdRef").textContent = STD_REF;
+
+    function coerce(schema,vals){
+      const out={};
+      for(const ps of schema){
+        let v = (vals[ps.name]!==undefined && vals[ps.name]!=="") ? vals[ps.name] : ps.default;
+        if(ps.kind==="int") v=parseInt(v); else if(ps.kind==="float") v=parseFloat(v);
+        else if(ps.kind==="bool") v = (v===true||v==="true"||v==="1"||v==="是"||v===1);
+        out[ps.name]=v;
+      }
+      return out;
+    }
+    function validate(t,vals){
+      for(const ps of t.params){
+        if(ps.optional) continue;
+        const v=vals[ps.name];
+        if(v===undefined||v===""){ toast(`缺少必填参数：${ps.label}`); return false; }
+        if(ps.pattern && !new RegExp(ps.pattern).test(String(v))){ toast(`参数「${ps.label}」格式不符`); return false; }
+      }
+      return true;
+    }
+
+    function selectTpl(id){
+      curTpl=id;
+      document.querySelectorAll(".tpl").forEach(e=>e.classList.toggle("active", e.dataset.id===id));
+      const t=TEMPLATES[id];
+      curParams={}; for(const ps of t.params) curParams[ps.name]=ps.default;
+      // 信息卡
+      $("infoCard").innerHTML = `<div class="info"><h2>${t.title}</h2>
+        <div class="desc">${t.desc}</div>
+        <div class="std">规范依据：${t.standard}</div></div>`;
+      // 表单
+      const form=$("form"); form.innerHTML="";
+      for(const ps of t.params){
+        const lab=document.createElement("label");
+        lab.innerHTML = `${ps.label} <span class="hint">(${ps.name}${ps.optional?" · 可选":""})</span>`;
+        form.appendChild(lab);
+        let inp;
+        if(ps.kind==="choice"){ inp=document.createElement("select"); for(const c of ps.choices){const o=document.createElement("option");o.value=c;o.textContent=c;inp.appendChild(o);} }
+        else if(ps.kind==="bool"){ inp=document.createElement("select"); for(const [v,txt] of [["true","是"],["false","否"]]){const o=document.createElement("option");o.value=v;o.textContent=txt;inp.appendChild(o);} }
+        else { inp=document.createElement("input"); inp.type = (ps.kind==="float"||ps.kind==="int")?"number":"text"; }
+        inp.value = (curParams[ps.name]!==undefined)?curParams[ps.name]:"";
+        inp.oninput = ()=>{ curParams[ps.name]=inp.value; render(); };
+        form.appendChild(inp);
+      }
+      render();
+    }
+
+    function render(){
+      const t=TEMPLATES[curTpl];
+      const vals=coerce(t.params,curParams);
+      if(!validate(t,vals)) return;
+      const spec=t.build(vals);
+      const svg=buildSVG(spec,t.title);
+      $("preview").innerHTML = svg;
+      $("preview").dataset.svg = svg;
+      $("preview").dataset.name = (t.title.replace(/[^\w一-龥]/g,"_"));
+    }
+
+    function svgToPng(svgStr, scale, cb){
+      const blob=new Blob([svgStr],{type:"image/svg+xml;charset=utf-8"});
+      const url=URL.createObjectURL(blob);
+      const img=new Image();
+      img.onload=()=>{
+        const cv=document.createElement("canvas");
+        cv.width=img.width*scale; cv.height=img.height*scale;
+        const ctx=cv.getContext("2d");
+        ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height);
+        ctx.drawImage(img,0,0,cv.width,cv.height);
+        URL.revokeObjectURL(url);
+        cv.toBlob((b)=>cb(b), "image/png");
+      };
+      img.onerror=()=>{ URL.revokeObjectURL(url); cb(null); };
+      img.src=url;
+    }
+    function download(blob,name){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+    function dlSvg(){ const svg=$("preview").dataset.svg, name=$("preview").dataset.name; download(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}), name+"_seal.svg"); toast("已下载 SVG"); }
+    function dlPng(){ const svg=$("preview").dataset.svg, name=$("preview").dataset.name; svgToPng(svg,3,(b)=>{ if(b) download(b,name+"_seal.png"); else toast("PNG 导出失败，请改用 SVG"); }); }
+    function dlBoth(){ dlSvg(); dlPng(); }
+    $("dlSvg").onclick=dlSvg; $("dlPng").onclick=dlPng; $("dlBoth").onclick=dlBoth;
+
+    function runPreset(pid){
+      const p=PRESETS[pid], res=$("presetResult"); res.innerHTML=`<h3 style="margin:0 0 4px">${p.title} 预览</h3><div class="hint">${p.desc} · 点击单枚可下载</div><div class="preset-grid" id="pg"></div>`;
+      const grid=$("pg");
+      for(const [tid,over] of p.items){
+        const t=TEMPLATES[tid];
+        const vals=coerce(t.params, Object.assign({}, over));
+        if(!validate(t,vals)) continue;
+        const spec=t.build(vals), svg=buildSVG(spec,t.title);
+        const fig=document.createElement("figure");
+        fig.innerHTML=`${svg}<figcaption>${t.title}</figcaption>`;
+        fig.style.cursor="pointer";
+        fig.onclick=()=>{ download(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}), t.title.replace(/[^\w一-龥]/g,"_")+"_seal.svg"); toast("已下载 "+t.title); };
+        grid.appendChild(fig);
+      }
+      toast("已生成："+p.title);
+    }
+
+    // 项目配置存取
+    $("saveProj").onclick=()=>{
+      const t=TEMPLATES[curTpl]; const vals=coerce(t.params,curParams);
+      const proj={template:curTpl, params:vals};
+      download(new Blob([JSON.stringify(proj,null,2)],{type:"application/json"}), curTpl+".json");
+      toast("已保存项目 JSON");
+    };
+    $("loadProj").onclick=()=>$("fileProj").click();
+    $("fileProj").onchange=(e)=>{
+      const f=e.target.files[0]; if(!f) return;
+      const r=new FileReader();
+      r.onload=()=>{ try{ const proj=JSON.parse(r.result); if(proj.template && TEMPLATES[proj.template]){ selectTpl(proj.template); curParams=Object.assign({},proj.params); for(const ps of TEMPLATES[proj.template].params){ const el=document.querySelector(`#form input[value="${ps.default}"]`); } render(); toast("已加载："+proj.template); } else toast("JSON 中模板无效"); }catch(err){ toast("JSON 解析失败"); } };
+      r.readAsText(f);
+    };
+
+    function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),1600); }
+
+    selectTpl(curTpl);
+  });
+}
+</script>
+</body>
+</html>
