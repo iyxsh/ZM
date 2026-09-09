@@ -45,7 +45,8 @@ def _star_spec(diameter_mm):
 # A) 当前样式（复刻 extract_seals.py 几何比例，作为可选模板保留）
 # ---------------------------------------------------------------------------
 def current_official(p):
-    size, border, ink = 42.0, 1.2, "#A93233"
+    size, border = 42.0, 1.2
+    ink = p.get("ink", "#A93233")
     Rb = size / 2 - border / 2
     return {
         "shape": "circle", "size_mm": size, "border_mm": border, "ink": ink, "font": "song",
@@ -78,15 +79,16 @@ def current_with_spec(p, size, border, ink, spec_name):
 
 
 def current_contract(p):
-    return current_with_spec(p, 42.0, 1.2, "#C03837", p.get("contract_bottom", "合同专用章"))
+    return current_with_spec(p, 42.0, 1.2, p.get("ink", "#C03837"), p.get("contract_bottom", "合同专用章"))
 
 
 def current_finance(p):
-    return current_with_spec(p, 38.0, 1.1, "#A93333", p.get("finance_bottom", "财务专用章"))
+    return current_with_spec(p, 38.0, 1.1, p.get("ink", "#A93333"), p.get("finance_bottom", "财务专用章"))
 
 
 def current_invoice(p):
-    W, H, border, ink = 40.0, 30.0, 1.0, "#D23938"
+    W, H, border = 40.0, 30.0, 1.0
+    ink = p.get("ink", "#D23938")
     Ry_in = H / 2 - border - 0.018 * (H / 2)
     return {
         "shape": "ellipse", "size_mm": W, "size_mm_h": H, "border_mm": border, "ink": ink, "font": "song",
@@ -105,7 +107,7 @@ def current_invoice(p):
 def current_private(p):
     name = p.get("name", "李范")
     return {
-        "shape": "square", "size_mm": 20.0, "border_mm": 1.0, "ink": "#BC0F11", "font": "kai",
+        "shape": "square", "size_mm": 20.0, "border_mm": 1.0, "ink": p.get("ink", "#BC0F11"), "font": "kai",
         "cells": [
             {"text": p.get("stamp", "印"), "x": 0.32, "y": 0.50, "size": 0.54, "rot": 0, "font": "kai"},
             {"text": name[0] if name else "", "x": 0.72, "y": 0.34, "size": 0.30, "rot": 0, "font": "kai"},
@@ -119,7 +121,8 @@ def current_private(p):
 # ---------------------------------------------------------------------------
 def official_round(p):
     """单位公章：圆⌀42，边框1.0，五角星⌀14朝下，单位名称环排+13位备案编码下弧。[1][3]"""
-    size, border, ink = 42.0, 1.0, "#B01F24"
+    size, border = 42.0, 1.0
+    ink = p.get("ink", "#B01F24")
     Rb = size / 2 - border / 2
     return {
         "shape": "circle", "size_mm": size, "border_mm": border, "ink": ink, "font": "fangsong",
@@ -136,7 +139,8 @@ def official_round(p):
 
 def contract_round(p):
     """合同专用章：圆⌀42，五角星⌀14朝下，单位名称环排+横排"合同专用章"。[3-伊春]"""
-    size, border, ink = 42.0, 1.0, "#B01F24"
+    size, border = 42.0, 1.0
+    ink = p.get("ink", "#B01F24")
     Rb = size / 2 - border / 2
     return {
         "shape": "circle", "size_mm": size, "border_mm": border, "ink": ink, "font": "fangsong",
@@ -154,7 +158,8 @@ def contract_round(p):
 
 def finance_round(p):
     """财务专用章(圆)：圆⌀38，五角星⌀12朝下，专用章名外环+单位名称+13位编码。[3-横峰/万年]"""
-    size, border, ink = 38.0, 1.0, "#B01F24"
+    size, border = 38.0, 1.0
+    ink = p.get("ink", "#B01F24")
     Rb = size / 2 - border / 2
     return {
         "shape": "circle", "size_mm": size, "border_mm": border, "ink": ink, "font": "fangsong",
@@ -180,14 +185,15 @@ def finance_square(p):
         x, y = pos[i]
         cells.append({"text": ch, "x": x, "y": y, "size": 0.34, "rot": 0, "font": "song"})
     return {
-        "shape": "square", "size_mm": 25.0, "border_mm": 1.0, "ink": "#B01F24", "font": "song",
+        "shape": "square", "size_mm": 25.0, "border_mm": 1.0, "ink": p.get("ink", "#B01F24"), "font": "song",
         "cells": cells,
     }
 
 
 def invoice_ellipse(p):
     """发票专用章：椭圆40×30，边框1.0，税号居中(Arial 3.7mm)+单位名称环排(仿宋4.2mm)+横排"发票专用章"(4.6mm)。[2]"""
-    W, H, border, ink = 40.0, 30.0, 1.0, "#C0392B"
+    W, H, border = 40.0, 30.0, 1.0
+    ink = p.get("ink", "#C0392B")
     Ry_in = H / 2 - border - 0.018 * (H / 2)
     return {
         "shape": "ellipse", "size_mm": W, "size_mm_h": H, "border_mm": border, "ink": ink, "font": "fangsong",
@@ -215,7 +221,7 @@ def legal_private(p):
     pos = [(0.72, 0.30), (0.72, 0.70), (0.30, 0.30), (0.30, 0.70)]
     cells = [{"text": ch, "x": x, "y": y, "size": 0.34, "rot": 0, "font": "kai"} for (x, y), ch in zip(pos, full)]
     return {
-        "shape": "square", "size_mm": 20.0, "border_mm": 1.0, "ink": "#B01F24", "font": "kai",
+        "shape": "square", "size_mm": 20.0, "border_mm": 1.0, "ink": p.get("ink", "#B01F24"), "font": "kai",
         "cells": cells,
     }
 
@@ -278,6 +284,7 @@ TEMPLATES = {
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "number", "label": "13位备案编码", "kind": "text", "default": CONTEXT["number"], "pattern": r"^\d{13}$"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#A93233"},
         ]),
     "current_contract": dict(
         title="合同专用章（当前样式）", category="当前样式", build=current_contract,
@@ -287,6 +294,7 @@ TEMPLATES = {
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "number", "label": "13位备案编码", "kind": "text", "default": CONTEXT["number"], "pattern": r"^\d{13}$"},
             {"name": "contract_bottom", "label": "专用章名", "kind": "text", "default": "合同专用章"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#C03837"},
         ]),
     "current_finance": dict(
         title="财务专用章（当前样式）", category="当前样式", build=current_finance,
@@ -296,6 +304,7 @@ TEMPLATES = {
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "number", "label": "13位备案编码", "kind": "text", "default": CONTEXT["number"], "pattern": r"^\d{13}$"},
             {"name": "finance_bottom", "label": "专用章名", "kind": "text", "default": "财务专用章"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#A93333"},
         ]),
     "current_invoice": dict(
         title="发票专用章（当前样式）", category="当前样式", build=current_invoice,
@@ -305,6 +314,7 @@ TEMPLATES = {
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "tax", "label": "18位税号", "kind": "text", "default": CONTEXT["tax"], "pattern": r"^[0-9A-Z]{18}$"},
             {"name": "invoice_bottom", "label": "专用章名", "kind": "text", "default": "发票专用章"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#D23938"},
         ]),
     "current_private": dict(
         title="法定代表人名章（当前样式）", category="当前样式", build=current_private,
@@ -313,6 +323,7 @@ TEMPLATES = {
         params=[
             {"name": "name", "label": "姓名", "kind": "text", "default": CONTEXT["name"]},
             {"name": "stamp", "label": "主字", "kind": "text", "default": "印"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#BC0F11"},
         ]),
 
     "official_round": dict(
@@ -322,6 +333,7 @@ TEMPLATES = {
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "number", "label": "13位备案编码", "kind": "text", "default": CONTEXT["number"], "pattern": r"^\d{13}$", "optional": True},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#B01F24"},
         ]),
     "contract_round": dict(
         title="合同专用章（国标）", category="国标模板", build=contract_round,
@@ -330,6 +342,7 @@ TEMPLATES = {
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "contract_bottom", "label": "专用章名", "kind": "text", "default": "合同专用章"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#B01F24"},
         ]),
     "finance_round": dict(
         title="财务专用章（圆·国标）", category="国标模板", build=finance_round,
@@ -339,6 +352,7 @@ TEMPLATES = {
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "number", "label": "13位备案编码", "kind": "text", "default": CONTEXT["number"], "pattern": r"^\d{13}$", "optional": True},
             {"name": "finance_bottom", "label": "专用章名", "kind": "text", "default": "财务专用章"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#B01F24"},
         ]),
     "finance_square": dict(
         title="财务专用章（方·国标）", category="国标模板", build=finance_square,
@@ -346,6 +360,7 @@ TEMPLATES = {
         standard="[3]伊春/湾里公告：方形25×25，字体宋体",
         params=[
             {"name": "finance_bottom", "label": "专用章名(≤4字)", "kind": "text", "default": "财务专用章"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#B01F24"},
         ]),
     "invoice_ellipse": dict(
         title="发票专用章（国标）", category="国标模板", build=invoice_ellipse,
@@ -355,6 +370,7 @@ TEMPLATES = {
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "tax", "label": "18位税号", "kind": "text", "default": CONTEXT["tax"], "pattern": r"^[0-9A-Z]{18}$"},
             {"name": "invoice_bottom", "label": "专用章名", "kind": "text", "default": "发票专用章"},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#C0392B"},
         ]),
     "legal_private": dict(
         title="法定代表人名章（国标）", category="国标模板", build=legal_private,
@@ -362,6 +378,7 @@ TEMPLATES = {
         standard="[1]国发〔1999〕25号：方形20×20，楷体/隶书，2字+之印/3字+印竖排",
         params=[
             {"name": "name", "label": "姓名(2~3字)", "kind": "text", "default": CONTEXT["name"]},
+            {"name": "ink", "label": "印泥色", "kind": "text", "default": "#B01F24"},
         ]),
     "generic_round": dict(
         title="通用圆形章（自由配置）", category="通用", build=generic_round,

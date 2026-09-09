@@ -24,7 +24,8 @@ seals_edge_drafts/
 
 # CLI / console default output dirs (regenerable)
 seals_out/
-_sample/
+_sample*/
+seals_test_*/
 
 # Temporary helper scripts (one-off renders/comparisons)
 make_seals.py

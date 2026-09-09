@@ -38,6 +38,37 @@ spec 结构（均由 templates.py 解析生成，引擎不做业务假设）：
 import math
 import os
 import re
+import sys
+
+
+def _ensure_pil():
+    """尝试把已知 venv / site-packages 注入 sys.path，使 PIL 在任意 python 下可用。
+
+    背景：在 Git Bash 里用 POSIX 风格路径（如 /c/Users/...）设置 PYTHONPATH 时，
+    Windows 原生 python 会把前导 / 当作「当前盘根目录相对路径」导致找不到模块。
+    这里直接用 Windows 风格路径兜底，让 `python manage.py` 开箱即用。
+    """
+    try:
+        import PIL  # noqa: F401
+        return
+    except Exception:
+        pass
+    cands = [
+        r"C:/Users/pc/.workbuddy/binaries/python/envs/default/Lib/site-packages",
+        r"C:/Python313/Lib/site-packages",
+    ]
+    exe = sys.executable
+    if exe:
+        base = os.path.dirname(os.path.dirname(exe))
+        cands.append(os.path.join(base, "Lib", "site-packages"))
+        cands.append(os.path.join(base, "envs", "default", "Lib", "site-packages"))
+    for c in cands:
+        if os.path.isdir(c) and os.path.isfile(os.path.join(c, "PIL", "__init__.py")):
+            sys.path.insert(0, c)
+            return
+
+
+_ensure_pil()
 from PIL import Image, ImageDraw, ImageFont
 
 PPM = 24.0          # 像素/毫米（渲染分辨率）
@@ -399,9 +430,7 @@ def build_svg(spec, title="印章"):
                      f'dominant-baseline="central" '
                      f'transform="rotate({f.format(c.get("rot", 0.0))} {f.format(x)} {f.format(y)})">{c["text"]}</text>')
 
-    mm_w = g["W"] / PPM
-    mm_h = g["H"] / PPM
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{mm_w:.2f}mm" height="{mm_h:.2f}mm" '
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{g["W"]}" height="{g["H"]}" '
             f'viewBox="0 0 {g["W"]} {g["H"]}">\n' + "\n".join(e) + "\n</svg>")
 
 
