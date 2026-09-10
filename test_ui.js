@@ -339,6 +339,14 @@ chk('切换凹面(白文)生效并持久化', () => {
   const concave = $('preview').dataset.svg;
   if (convex === concave) return '凹面切换未改变渲染';
   if (concave.indexOf('#FFFFFF') < 0) return '凹面未产生白描边';
+  // 关键断言：凹面下「每一个」文字元素都必须是白色（用户反馈"凹面文字仍与凸面一致"的回归护栏）
+  const tfs = [...concave.matchAll(/<text[^>]*fill="(#[0-9A-Fa-f]{6})"[^>]*>/g)].map(m => m[1].toUpperCase());
+  if (!tfs.length) return '凹面 SVG 中未找到文字元素';
+  const nonWhite = tfs.filter(c => c !== '#FFFFFF');
+  if (nonWhite.length) return `凹面下仍有 ${nonWhite.length}/${tfs.length} 个文字元素非白色：${[...new Set(nonWhite)].join(',')}`;
+  // 凸面下必须没有白色文字（反向验证）
+  const kts = [...convex.matchAll(/<text[^>]*fill="(#[0-9A-Fa-f]{6})"[^>]*>/g)].map(m => m[1].toUpperCase());
+  if (kts.some(c => c === '#FFFFFF')) return '凸面下出现白色文字';
   if (store.get('zm_seal_face') !== 'concave') return '未持久化印面偏好';
   if ($('faceVal').textContent !== '凹面') return '印面读数未更新';
   const cb = faceBtns.find(x => x.dataset.face === 'convex'); cb.onclick();
