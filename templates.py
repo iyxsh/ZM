@@ -24,7 +24,33 @@
   [4] 多地政府采购公告技术参数（横峰/万年/伊春/湾里/临川/庐江/嫩江 等）
 """
 
+import math
+
 import seal_lib as L
+
+
+def _perim_ellipse(rx, ry):
+    """Ramanujan 近似椭圆周长（mm）。"""
+    a, b = max(rx, ry), min(rx, ry)
+    if b <= 0:
+        return 0.0
+    h = ((a - b) / (a + b)) ** 2
+    return math.pi * (a + b) * (1 + 3 * h / (10 + math.sqrt(4 - 3 * h)))
+
+
+def _fit_font(n, base_fs_mm, arc_mm):
+    """按可用弧长/字符数收缩字高，避免长名沿弧重叠（保留 8% 安全余量）。"""
+    n = max(1, n)
+    per = arc_mm / n
+    return round(min(base_fs_mm, per * 0.92), 2)
+
+
+def _span_for(n):
+    """按字符数选择弧段角度：名字越长，弧段越宽（国标实物 270° 上限）。"""
+    if n <= 8:   return 180
+    if n <= 12:  return 210
+    if n <= 16:  return 240
+    return 270
 
 
 # 默认企业上下文（用于"当前样式"预设与示例；用户可任意覆盖）
@@ -40,8 +66,9 @@ CONTEXT = {
 }
 
 
-def _star(diameter_mm):
-    return {"diameter_mm": diameter_mm, "orientation": "down"}
+def _star(diameter_mm, orientation="down"):
+    """五角星：orientation='up' 顶点朝上（国标/实物图标准），'down' 顶点朝下（保留旧样式）。"""
+    return {"diameter_mm": diameter_mm, "orientation": orientation}
 
 
 def _resolve_size(p, shape, key="size_mm", key_h="size_mm_h"):
@@ -174,16 +201,12 @@ def official_round(p):
     star_shift = deriv["star_shift_mm"]
     ink = p.get("ink", "#B01F24")
 
-    # 名称字符数自适应：缩字高 + 扩弧段
+    # 名称字符数自适应：按可用弧长收缩字高 + 动态弧段，避免长名重叠
     n_name = len(p.get("company", ""))
-    if n_name > 12:
-        scale = min(1.0, 12.0 / n_name)
-        name_fs_mm = round(name_fs_mm * scale, 2)
-    # span_deg 按字符数动态：避免长名挤成"蜂窝"
-    if n_name <= 8:    span_deg = 180
-    elif n_name <= 12: span_deg = 200
-    elif n_name <= 16: span_deg = 230
-    else:              span_deg = 250
+    span_deg = _span_for(n_name)
+    Rb_mm = size / 2 - border_mm / 2
+    arc_mm = span_deg / 360.0 * 2 * math.pi * (0.74 * Rb_mm)
+    name_fs_mm = _fit_font(n_name, name_fs_mm, arc_mm)
 
     arcs = [
         {"text": p["company"], "r_ratio": 0.74, "font_size_mm": name_fs_mm, "arc": "top",
@@ -195,8 +218,9 @@ def official_round(p):
 
     return {
         "shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": ink, "font": name_font,
-        "star": _star(star_d_mm), "star_shift_mm": star_shift,
-        "separators": [0.34, 0.60],
+        "star": _star(star_d_mm, "up"), "star_shift_mm": star_shift,
+        # 国标实物图：无内部细环（separators 为空），单层外框 + 五角星朝上
+        "separators": [],
         "arcs": arcs,
     }
 
@@ -213,17 +237,16 @@ def contract_round(p):
     star_shift = deriv["star_shift_mm"]
     name_fs_mm = deriv["name_fs_mm"]
     n_name = len(p.get("company", ""))
-    if n_name > 12:
-        name_fs_mm = round(name_fs_mm * min(1.0, 12.0 / n_name), 2)
-    if n_name <= 8:    span_deg = 180
-    elif n_name <= 12: span_deg = 200
-    elif n_name <= 16: span_deg = 230
-    else:              span_deg = 250
+    span_deg = _span_for(n_name)
+    Rb_mm = size / 2 - border_mm / 2
+    arc_mm = span_deg / 360.0 * 2 * math.pi * (0.72 * Rb_mm)
+    name_fs_mm = _fit_font(n_name, name_fs_mm, arc_mm)
     ink = p.get("ink", "#B01F24")
     return {
         "shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": ink, "font": "song",
-        "star": _star(star_d_mm), "star_shift_mm": star_shift,
-        "separators": [0.34],
+        "star": _star(star_d_mm, "up"), "star_shift_mm": star_shift,
+        # 国标实物图：无内部细环
+        "separators": [],
         "arcs": [
             {"text": p["company"], "r_ratio": 0.72, "font_size_mm": name_fs_mm, "arc": "top",
              "span_deg": span_deg, "center_deg": 0, "font": "song"},
@@ -246,12 +269,10 @@ def finance_round(p):
     code_fs_mm = deriv["code_fs_mm"]
     name_fs_mm = deriv["name_fs_mm"]
     n_name = len(p.get("company", ""))
-    if n_name > 12:
-        name_fs_mm = round(name_fs_mm * min(1.0, 12.0 / n_name), 2)
-    if n_name <= 8:    span_deg = 180
-    elif n_name <= 12: span_deg = 200
-    elif n_name <= 16: span_deg = 230
-    else:              span_deg = 250
+    span_deg = _span_for(n_name)
+    Rb_mm = size / 2 - border_mm / 2
+    arc_mm = span_deg / 360.0 * 2 * math.pi * (0.72 * Rb_mm)
+    name_fs_mm = _fit_font(n_name, name_fs_mm, arc_mm)
     ink = p.get("ink", "#B01F24")
     arcs = [
         {"text": p["company"], "r_ratio": 0.72, "font_size_mm": name_fs_mm, "arc": "top",
@@ -285,25 +306,37 @@ def finance_square(p):
 
 
 def invoice_ellipse(p):
-    """发票专用章：椭圆40×30，边框1.0，18位税号居中(Arial 1.8mm) + 单位名称上半弧(仿宋 4.2mm) + 横排「发票专用章」底部(4.6mm)。[2]"""
+    """发票专用章：椭圆40×30，外侧防伪双线，18位税号居中(Arial) + 单位名称上半弧(仿宋) + 横排「发票专用章」。[2]"""
     size, size_h, deriv, _ = _resolve_size(p, "ellipse")
     border_mm = deriv["border_mm"]
     code_fs_mm = deriv["code_fs_mm"]
     name_fs_mm = deriv["name_fs_mm"]
     spec_name_fs_mm = deriv["spec_name_fs_mm"]
     ink = p.get("ink", "#C0392B")
+    # 名称按弧长自适应：发票章底部留「发票专用章」横排，名称弧段封顶 ~230°
+    n_name = len(p.get("company", ""))
+    if n_name <= 8:    span_deg = 185
+    elif n_name <= 12: span_deg = 200
+    elif n_name <= 16: span_deg = 215
+    else:              span_deg = 230
+    rx_mm = 0.78 * (size / 2 - border_mm / 2)
+    ry_mm = 0.78 * (size_h / 2 - border_mm / 2)
+    arc_mm = span_deg / 360.0 * _perim_ellipse(rx_mm, ry_mm)
+    name_fs_mm = _fit_font(n_name, name_fs_mm, arc_mm)
     return {
         "shape": "ellipse", "size_mm": size, "size_mm_h": size_h, "border_mm": border_mm, "ink": ink,
         "font": deriv["name_font"],
+        # 外侧防伪细环：形成"防伪双线"（实物图外层细线 + 内层粗框）
+        "outer_extra_rings": [0.90],
         # 18位税号居中（Arial 1.8mm）
         "center_text": {"text": p.get("tax", ""), "font_size_mm": code_fs_mm, "font": deriv["code_font"]},
         # 公司名仅上半弧（留底部放「发票专用章」横排）
         "arcs": [
             {"text": p["company"], "r_ratio": 0.78, "font_size_mm": name_fs_mm, "arc": "top",
-             "span_deg": 200, "center_deg": 0, "font": deriv["name_font"]},
+             "span_deg": span_deg, "center_deg": 0, "font": deriv["name_font"]},
         ],
         "straights": [
-            {"text": p.get("invoice_bottom", "发票专用章"), "y_ratio": 0.80,
+            {"text": p.get("invoice_bottom", "发票专用章"), "y_ratio": 0.68,
              "font_size_mm": spec_name_fs_mm, "font": deriv["name_font"]},
         ],
     }
@@ -334,32 +367,38 @@ def generic_round(p):
     border_mm = float(p.get("border_mm", deriv["border_mm"]))
     Rb = size / 2 - border_mm / 2
     star_d_mm = float(p.get("star_d_mm", deriv["star_d_mm"]))
-    star = _star(star_d_mm) if p.get("star", True) else None
+    star = _star(star_d_mm, "up") if p.get("star", True) else None
     name_fs_mm = float(p.get("fs_name", deriv["name_fs_mm"]))
     code_fs_mm = float(p.get("fs_code", deriv["code_fs_mm"]))
     spec_name = p.get("spec_name", "")
     spec_fs   = float(p.get("fs_spec", 6.5))
 
     arcs = []
+    Rb_mm = size / 2 - border_mm / 2
+    n_name = len(p.get("company", ""))
     if spec_name:
         arcs.append({"text": spec_name, "r_ratio": 0.78, "font_size_mm": spec_fs, "arc": "top",
                      "span_deg": 200, "center_deg": 0, "font": "song"})
+        # 名称整环 360°，按弧长自适应（+2 头尾空格）
+        name_fs_mm = _fit_font(n_name + 2, name_fs_mm, 2 * math.pi * (0.55 * Rb_mm))
         arcs.append({"text": p["company"], "r_ratio": 0.55, "font_size_mm": name_fs_mm, "arc": "full",
                      "head_space": 1, "tail_space": 1, "seam_deg": 180, "font": "song"})
         if p.get("number"):
             arcs.append({"text": p["number"], "r_ratio": 0.36, "font_size_mm": code_fs_mm,
                          "arc": "bottom", "span_deg": 150, "center_deg": 180, "font": "arial"})
-        seps = [0.32, 0.50, 0.66]
     else:
+        span_deg = _span_for(n_name)
+        name_fs_mm = _fit_font(n_name, name_fs_mm,
+                               span_deg / 360.0 * 2 * math.pi * (0.74 * Rb_mm))
         arcs.append({"text": p["company"], "r_ratio": 0.74, "font_size_mm": name_fs_mm, "arc": "top",
-                     "span_deg": 200, "center_deg": 0, "font": "song"})
+                     "span_deg": span_deg, "center_deg": 0, "font": "song"})
         if p.get("number"):
             arcs.append({"text": p["number"], "r_ratio": 0.46, "font_size_mm": code_fs_mm,
                          "arc": "bottom", "span_deg": 150, "center_deg": 180, "font": "arial"})
-        seps = [0.34, 0.60]
 
+    # 实物图风格：无内部细环，单层外框 + 五角星朝上
     return {"shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": p.get("ink", "#B01F24"),
-            "font": "song", "star": star, "star_shift_mm": 0.5, "separators": seps, "arcs": arcs,
+            "font": "song", "star": star, "star_shift_mm": 0.5, "separators": [], "arcs": arcs,
             "rotation_deg": 180}
 
 
@@ -399,11 +438,19 @@ def generic_ellipse(p):
     tax = p.get("tax", "")
     spec_name = p.get("spec_name", "")
     out = {"shape": "ellipse", "size_mm": size, "size_mm_h": size_h, "border_mm": border_mm,
-           "ink": ink, "font": deriv["name_font"], "separators": [0.42], "rotation_deg": 180}
+           "ink": ink, "font": deriv["name_font"],
+           # 实物图风格：无内部细环 + 外侧防伪双线
+           "separators": [], "outer_extra_rings": [0.90], "rotation_deg": 180}
     arcs = []
+    n_name = len(p.get("company", ""))
+    rx_mm = size / 2 - border_mm / 2
+    ry_mm = size_h / 2 - border_mm / 2
     if spec_name:
+        spec_fs = _fit_font(len(spec_name) + 2, spec_fs, _perim_ellipse(0.85 * rx_mm, 0.85 * ry_mm))
         arcs.append({"text": spec_name, "r_ratio": 0.85, "font_size_mm": spec_fs, "arc": "full",
                      "head_space": 1, "tail_space": 1, "seam_deg": 180, "font": deriv["name_font"]})
+    # 名称整环 360°，按弧长自适应（+2 头尾空格）
+    name_fs_mm = _fit_font(n_name + 2, name_fs_mm, _perim_ellipse(0.64 * rx_mm, 0.64 * ry_mm))
     arcs.append({"text": p["company"], "r_ratio": 0.64, "font_size_mm": name_fs_mm, "arc": "full",
                  "head_space": 1, "tail_space": 1, "seam_deg": 180, "font": deriv["name_font"]})
     out["arcs"] = arcs
@@ -483,7 +530,7 @@ TEMPLATES = {
     # ---- 国标模板 ----
     "official_round": dict(
         title="单位公章（国标）", category="国标模板", build=official_round,
-        desc="圆⌀45/42/40mm 3 档可选，270°名称环 + 13位1.2mm Arial 编码下弧 + 星⌀16/14/13 上移0.5mm。",
+        desc="圆⌀45/42/40mm 3 档可选，名称上半弧 + 13位1.2mm Arial 编码下弧 + 五角星（顶点朝上、上移0.5mm）；单层外框、无内部细环。",
         standard="[1]国发〔1999〕25号 §6.2.1：[3]GA 241 / DB11T 918",
         params=[
             {"name": "size_mm", "label": "直径(mm)", "kind": "choice",
@@ -498,7 +545,7 @@ TEMPLATES = {
         ]),
     "contract_round": dict(
         title="合同专用章（国标）", category="国标模板", build=contract_round,
-        desc="圆⌀42，五角星⌀14朝下，270°单位名称环排 + 横排「合同专用章」。",
+        desc="圆⌀42，五角星顶点朝上（无内部细环），单位名称上半弧 + 横排「合同专用章」。",
         standard="[3]伊春/横峰公告 + [1]国发〔1999〕25号",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
@@ -531,7 +578,7 @@ TEMPLATES = {
         ]),
     "invoice_ellipse": dict(
         title="发票专用章（国标）", category="国标模板", build=invoice_ellipse,
-        desc="椭圆40×30，边框1.0，18位税号居中(Arial 3.7mm) + 单位名称环排(仿宋 4.2mm) + 横排「发票专用章」(4.6mm)。",
+        desc="椭圆40×30，外侧防伪双线（细环+粗框），18位税号居中(Arial 1.8mm) + 单位名称上半弧(仿宋 4.2mm) + 横排「发票专用章」(4.6mm)。",
         standard="[2]国家税务总局公告2011年第7号",
         params=[
             {"name": "size_mm", "label": "长轴(mm)", "kind": "choice",
@@ -564,7 +611,7 @@ TEMPLATES = {
     # ---- 通用模板 ----
     "generic_round": dict(
         title="通用圆形章（自由配置）", category="通用", build=generic_round,
-        desc="尺寸选 ⌀45/42/40 或自定义；可选五角星；可加专用章名；编码/名称/字高均可调。",
+        desc="尺寸选 ⌀45/42/40 或自定义；单层外框（无内部细环）；可选五角星（顶点朝上）；可加专用章名；编码/名称/字高均可调。",
         standard="自由模板：所有参数可调",
         params=[
             {"name": "size_mm", "label": "直径(mm)", "kind": "choice",
@@ -601,7 +648,7 @@ TEMPLATES = {
         ]),
     "generic_ellipse": dict(
         title="通用椭圆章（自由配置）", category="通用", build=generic_ellipse,
-        desc="椭圆 40×30 国标 / 自定义；可加税号 + 专用章名。",
+        desc="椭圆 40×30 国标 / 自定义；外侧防伪双线；可加税号 + 专用章名。",
         standard="自由模板：所有参数可调",
         params=[
             {"name": "size_mm", "label": "长轴(mm)", "kind": "choice",

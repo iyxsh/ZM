@@ -13,7 +13,8 @@ spec 结构（均由 templates.py 解析生成，引擎不做业务假设）：
   "ink": "#RRGGBB",            # 印泥色
   "font": "song",              # 默认字体标签: song/fangsong/kai/arial
   "star": None | {"diameter_mm": float, "orientation": "up"|"down"},
-  "separators": [float,...],   # 分隔细环半径比(圆:×Rb; 椭圆:×Ry内)
+  "separators": [float,...],   # 分隔细环半径比(圆:×Rb; 椭圆:×Ry内)  # 国标实物图无内部细环
+  "outer_extra_rings": [float,...],  # 外侧防伪细环（相对外画布边缘 R/Rx/Ry），形成"防伪双线"效果
   "arcs": [                    # 弧形文字环(自外向内排列)
      {"text": str, "r_ratio": float, "font_size_mm": float,
       "arc": "full"|"top"|"bottom", "head_space": int, "tail_space": int,
@@ -336,6 +337,12 @@ def build_svg(spec, title="印章"):
             rr = sr * Rb
             e.append(f'<circle cx="{f.format(cx)}" cy="{f.format(cy)}" r="{f.format(rr)}" '
                      f'fill="none" stroke="{ink}" stroke-width="{f.format(sep_w)}"/>')
+        # 外侧防伪细环（防伪双线，独立于内部 separators）；半径比相对外画布边缘 R
+        outer_w = max(1.0, 0.0025 * g["R"])
+        for rr_ratio in spec.get("outer_extra_rings", []):
+            rr_o = rr_ratio * g["R"]
+            e.append(f'<circle cx="{f.format(cx)}" cy="{f.format(cy)}" r="{f.format(rr_o)}" '
+                     f'fill="none" stroke="{ink}" stroke-width="{f.format(outer_w)}"/>')
         for a in spec.get("arcs", []):
             r = a["r_ratio"] * Rb
             fs = a["font_size_mm"] * PPM
@@ -381,6 +388,13 @@ def build_svg(spec, title="印章"):
             rx = ry * (g["Rx_in"] / g["Ry_in"])
             e.append(f'<ellipse cx="{f.format(cx)}" cy="{f.format(cy)}" rx="{f.format(rx)}" ry="{f.format(ry)}" '
                      f'fill="none" stroke="{ink}" stroke-width="{f.format(sep_w)}"/>')
+        # 外侧防伪细环（防伪双线）；半径比相对外画布边缘 Rx/Ry
+        outer_w = max(1.0, 0.003 * g["Ry"])
+        for rr_ratio in spec.get("outer_extra_rings", []):
+            rx_o = rr_ratio * g["Rx"]
+            ry_o = rr_ratio * g["Ry"]
+            e.append(f'<ellipse cx="{f.format(cx)}" cy="{f.format(cy)}" rx="{f.format(rx_o)}" ry="{f.format(ry_o)}" '
+                     f'fill="none" stroke="{ink}" stroke-width="{f.format(outer_w)}"/>')
         for a in spec.get("arcs", []):
             ry = a["r_ratio"] * Ry_in
             rx = ry * (g["Rx_in"] / g["Ry_in"])
@@ -490,6 +504,11 @@ def build_png(spec):
         for sr in spec.get("separators", []):
             rr = sr * Rb
             d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=ink, width=sep_w)
+        # 外侧防伪细环（防伪双线）；半径比相对外画布边缘 R
+        outer_w = max(1, int(round(max(1.0, 0.0025 * g["R"]))))
+        for rr_ratio in spec.get("outer_extra_rings", []):
+            rr_o = rr_ratio * g["R"]
+            d.ellipse([cx - rr_o, cy - rr_o, cx + rr_o, cy + rr_o], outline=ink, width=outer_w)
         for a in spec.get("arcs", []):
             r = a["r_ratio"] * Rb
             fs = a["font_size_mm"] * PPM
@@ -528,6 +547,12 @@ def build_png(spec):
             ry = sr * Ry_in
             rx = ry * (g["Rx_in"] / g["Ry_in"])
             d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], outline=ink, width=sep_w)
+        # 外侧防伪细环（防伪双线）；半径比相对外画布边缘 Rx/Ry
+        outer_w = max(1, int(round(max(1.0, 0.003 * g["Ry"]))))
+        for rr_ratio in spec.get("outer_extra_rings", []):
+            rx_o = rr_ratio * g["Rx"]
+            ry_o = rr_ratio * g["Ry"]
+            d.ellipse([cx - rx_o, cy - ry_o, cx + rx_o, cy + ry_o], outline=ink, width=outer_w)
         for a in spec.get("arcs", []):
             ry = a["r_ratio"] * Ry_in
             rx = ry * (g["Rx_in"] / g["Ry_in"])
