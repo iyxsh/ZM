@@ -50,6 +50,37 @@ for (const id of tplIds) {
   console.log(`${id.padEnd(20)} texts=${String(textCount).padStart(3)}  size=${widthAttr}x${heightAttr}  ${dimNote}  ${bad.join(',')||'OK'}`);
 }
 
+console.log('\n=== 统一几何微调 / 印面效果审计 ===');
+for (const id of tplIds) {
+  const t = E.TEMPLATES[id];
+  const vals = coerce(t.params);
+  let spec;
+  try { spec = t.build(vals); } catch (e) { problems.push(`[BUILD ERR] ${id}`); continue; }
+  const convex = E.buildSVG(spec, t.title);
+  const concave = E.buildSVG({ ...spec, face: 'concave' }, t.title);
+  const geoAdv = E.buildSVG({ ...spec, geo: { text_dir: -1, num_dir: -1, text_flip: true, num_flip: true, star_rot: 36 } }, t.title);
+  const bad = [];
+  if (/NaN|undefined|null/.test(concave)) bad.push('concave-NaN');
+  if (/NaN|undefined|null/.test(geoAdv)) bad.push('geo-NaN');
+  if (convex === concave) bad.push('concave无差异');
+  if (convex.indexOf('#FFFFFF') >= 0) bad.push('convex含白描边');
+  if (concave.indexOf('#FFFFFF') < 0) bad.push('concave无白描边');
+  if (bad.length) problems.push(`[GEO/FACE BAD] ${id}: ${bad.join(',')}`);
+  console.log(`${id.padEnd(20)} convex≠concave=${convex !== concave}  concave-white=${concave.indexOf('#FFFFFF') >= 0}  geo-ok=${!/NaN|undefined|null/.test(geoAdv)}`);
+}
+// 逐模板验证：环绕方向翻转确实改变字符坐标；五角星自转确实改变顶点
+for (const tid of ['official_round', 'current_official', 'invoice_ellipse', 'generic_round']) {
+  const t = E.TEMPLATES[tid]; const vals = coerce(t.params); const spec = t.build(vals);
+  const base = E.buildSVG(spec, tid);
+  const flip = E.buildSVG({ ...spec, geo: { text_dir: -1, num_dir: -1 } }, tid);
+  if (base === flip) problems.push(`[GEO NOEFFECT] ${tid}: 环绕方向翻转未生效`);
+  if (spec.star) {
+    const s0 = E.buildSVG(spec, tid);
+    const sr = E.buildSVG({ ...spec, geo: { star_rot: 36 } }, tid);
+    if (s0 === sr) problems.push(`[GEO NOEFFECT] ${tid}: 星自转未生效`);
+  }
+}
+
 // 预设
 for (const pid of Object.keys(E.PRESETS)) {
   const p = E.PRESETS[pid];

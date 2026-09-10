@@ -61,6 +61,17 @@ const rotBtns = [];
 for (const m of html.matchAll(/<button[^>]*data-rot="(-?\d+)"[^>]*>/g)) {
   const b = new El('button'); b.dataset.rot = m[1]; b._cls.add('ghost'); rotCtl.appendChild(b); rotBtns.push(b);
 }
+// 预建 faceCtl（凸面/凹面）与 geoStarCtl（星角快捷键）按钮
+const faceCtl = new El('div'); faceCtl.id = 'faceCtl'; idReg.set('faceCtl', faceCtl);
+const faceBtns = [];
+for (const m of html.matchAll(/<button[^>]*data-face="(convex|concave)"[^>]*>/g)) {
+  const b = new El('button'); b.dataset.face = m[1]; b._cls.add('ghost'); faceCtl.appendChild(b); faceBtns.push(b);
+}
+const geoStarCtl = new El('div'); geoStarCtl.id = 'geoStarCtl'; idReg.set('geoStarCtl', geoStarCtl);
+const geoStarBtns = [];
+for (const m of html.matchAll(/<button[^>]*data-star="(\d+)"[^>]*>/g)) {
+  const b = new El('button'); b.dataset.star = m[1]; b._cls.add('ghost'); geoStarCtl.appendChild(b); geoStarBtns.push(b);
+}
 
 const document = {
   addEventListener: (ev, cb) => { if (ev === 'DOMContentLoaded') pending.push(cb); },
@@ -81,6 +92,8 @@ const document = {
       return out;
     }
     if (sel.indexOf('rotCtl') >= 0) return rotBtns;
+    if (sel.indexOf('faceCtl') >= 0) return faceBtns;
+    if (sel.indexOf('geoStarCtl') >= 0) return geoStarBtns;
     return [];
   },
   querySelector: sel => {
@@ -284,7 +297,57 @@ chk('删除自定义模板', () => {
   return null;
 });
 
-// 9. 项目 JSON 加载回显
+// 9. 统一几何微调（geo）
+chk('文字/数字环绕方向翻转生效', () => {
+  const tpl = allEls.filter(e => e._cls.has('tpl')).find(e => e.dataset.id === 'official_round');
+  if (!tpl) return '模板树未构建';
+  tpl.onclick();
+  const before = $('preview').dataset.svg;
+  const gd = $('geoNumDir'); gd.value = '1'; gd.oninput();
+  if (before === $('preview').dataset.svg) return '数字环绕方向切换未改变渲染';
+  const gtd = $('geoTextDir'); gtd.value = '-1'; gtd.oninput();
+  if (/NaN|undefined/.test($('preview').dataset.svg)) return '翻转后 SVG 异常';
+  return null;
+});
+chk('五角星旋转角滑杆 + 快捷键生效', () => {
+  const tpl = allEls.filter(e => e._cls.has('tpl')).find(e => e.dataset.id === 'official_round');
+  tpl.onclick();
+  const before = $('preview').dataset.svg;
+  const sr = $('geoStarRot'); sr.value = '36'; sr.oninput();
+  if ($('geoStarVal').textContent !== '36°') return '星角读数未更新：' + $('geoStarVal').textContent;
+  if (before === $('preview').dataset.svg) return '星自转未改变渲染';
+  const b = geoStarBtns.find(x => x.dataset.star === '180'); if (!b) return '星角快捷键缺失';
+  b.onclick();
+  if (String($('geoStarRot').value) !== '180') return '快捷键未写入滑杆';
+  return null;
+});
+chk('几何微调重置全部', () => {
+  $('geoReset').onclick();
+  if (String($('geoTextDir').value || '') !== '') return 'text_dir 未重置';
+  if (String($('geoNumDir').value || '') !== '') return 'num_dir 未重置';
+  if (String($('geoStarRot').value || '0') !== '0') return 'star_rot 未重置';
+  return null;
+});
+
+// 10. 印面效果（凸面/凹面）
+chk('切换凹面(白文)生效并持久化', () => {
+  const tpl = allEls.filter(e => e._cls.has('tpl')).find(e => e.dataset.id === 'official_round');
+  tpl.onclick();
+  const convex = $('preview').dataset.svg;
+  const kb = faceBtns.find(x => x.dataset.face === 'concave'); if (!kb) return '凹面按钮缺失';
+  kb.onclick();
+  const concave = $('preview').dataset.svg;
+  if (convex === concave) return '凹面切换未改变渲染';
+  if (concave.indexOf('#FFFFFF') < 0) return '凹面未产生白描边';
+  if (store.get('zm_seal_face') !== 'concave') return '未持久化印面偏好';
+  if ($('faceVal').textContent !== '凹面') return '印面读数未更新';
+  const cb = faceBtns.find(x => x.dataset.face === 'convex'); cb.onclick();
+  if ($('preview').dataset.svg.indexOf('#FFFFFF') >= 0) return '切回凸面后仍含白描边';
+  if ($('faceVal').textContent !== '凸面') return '切回凸面读数未更新';
+  return null;
+});
+
+// 11. 项目 JSON 加载回显
 async function testLoad() {
   return new Promise(res => {
     const proj = { template: 'official_round', params: { company: '蓝章测试有限公司', ink: '#1F4E9B' } };

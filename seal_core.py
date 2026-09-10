@@ -30,6 +30,13 @@ spec 结构（均由 templates.py 解析生成，引擎不做业务假设）：
   "cells": [                   # 方章布局: 归一化[0..1]内框坐标
      {"text": str, "x": float, "y": float, "size": float, "rot": float, "font": str},
   ],
+  "geo": {                     # 统一几何微调层（可选；所有模板族共用同一套可调基准）
+     "text_dir": 1|-1|None,    # 文字弧环绕方向: 1=顺时针, -1=逆时针, None=沿用模板
+     "num_dir":  1|-1|None,    # 数字弧环绕方向
+     "text_flip": bool,        # 文字字符翻面（附加 180°）
+     "num_flip":  bool,        # 数字字符翻面（附加 180°）
+     "star_rot":  float,       # 五角星自转角（度，叠加在 orientation 之上）
+  },
 }
 
 字体标签映射（自动回退到系统可用字体）:
@@ -158,8 +165,13 @@ def geom(spec):
 # ----------------------------------------------------------------------------
 # 文字布点（圆环 / 椭圆环 / 椭圆弧）
 # ----------------------------------------------------------------------------
-def ring_chars_full(text, r, cx, cy, head_space=1, tail_space=1, seam_deg=180.0):
-    """完整 360° 圆环等角均布 text + 头尾空格（间隙居中于 seam_deg）。"""
+def ring_chars_full(text, r, cx, cy, head_space=1, tail_space=1, seam_deg=180.0,
+                    direction=1, rot_offset=0.0):
+    """完整 360° 圆环等角均布 text + 头尾空格（间隙居中于 seam_deg）。
+
+    direction=+1 顺时针布字（默认）；direction=-1 逆时针（字序反转，char[0] 落到另一侧）。
+    rot_offset>0 为字符附加旋转（度），如 180 使字符翻面。
+    """
     n_text = len(text)
     n_gap = head_space + tail_space
     N = n_text + n_gap
@@ -167,13 +179,14 @@ def ring_chars_full(text, r, cx, cy, head_space=1, tail_space=1, seam_deg=180.0)
         N = 2
         n_gap = max(0, 2 - n_text)
     pitch = 360.0 / N
+    d = 1.0 if direction >= 0 else -1.0
     out = []
     for i in range(N):
-        th_deg = seam_deg + (i + 0.5 - N / 2.0) * pitch
+        th_deg = seam_deg + d * (i + 0.5 - N / 2.0) * pitch
         th = math.radians(th_deg)
         x = cx + r * math.sin(th)
         y = cy - r * math.cos(th)
-        rot = math.degrees(th)
+        rot = (math.degrees(th) + rot_offset) % 360.0
         if i < head_space or i >= N - tail_space:
             out.append((None, x, y, rot))
         else:
@@ -181,8 +194,12 @@ def ring_chars_full(text, r, cx, cy, head_space=1, tail_space=1, seam_deg=180.0)
     return out
 
 
-def ellipse_ring_full(text, Rx, Ry, cx, cy, head_space=1, tail_space=1, seam_deg=180.0):
-    """完整 360° 椭圆环按弧长均布 text + 头尾空格（与圆环同槽位约定）。"""
+def ellipse_ring_full(text, Rx, Ry, cx, cy, head_space=1, tail_space=1, seam_deg=180.0,
+                      direction=1, rot_offset=0.0):
+    """完整 360° 椭圆环按弧长均布 text + 头尾空格（与圆环同槽位约定）。
+
+    direction/rot_offset 语义同 ring_chars_full。
+    """
     import numpy as np
     n_text = len(text)
     n_gap = head_space + tail_space
@@ -200,16 +217,17 @@ def ellipse_ring_full(text, Rx, Ry, cx, cy, head_space=1, tail_space=1, seam_deg
     seg = np.sqrt(dx * dx + dy * dy)
     cum = np.concatenate([[0.0], np.cumsum(seg)])
     total = cum[-1]
+    d = 1.0 if direction >= 0 else -1.0
     out = []
     for i in range(N):
-        th_deg = seam_deg + (i + 0.5 - N / 2.0) * pitch
+        th_deg = seam_deg + d * (i + 0.5 - N / 2.0) * pitch
         t = (th_deg % 360.0) / 360.0
         target = t * total
         idx = int(np.searchsorted(cum, target))
         idx = min(max(idx, 0), ns - 1)
         x = cx + Rx * math.sin(ths[idx])
         y = cy - Ry * np.cos(ths[idx])
-        rot = th_deg
+        rot = (th_deg + rot_offset) % 360.0
         if i < head_space or i >= N - tail_space:
             out.append((None, x, y, rot))
         else:
@@ -254,14 +272,15 @@ def arc_even(text, rx, ry, cx, cy, span_deg=150.0, center_deg=0.0, direction=1, 
     return out
 
 
-def star_pts(cx, cy, Rout, orientation="up", offset_y=0.0):
+def star_pts(cx, cy, Rout, orientation="up", offset_y=0.0, rotation_deg=0.0):
     """标准五角星 10 顶点。
 
     **统一基准**：`orientation="up"` 顶点朝上（所有模板族默认）；`"down"` 仅作引擎兜底。
     offset_y>0 时星整体向上偏移 offset_y 像素（国标 ⌀42/45/40 星上移 0.5mm）。
-    旋转由 spec["rotation_deg"] 统一控制（模板默认 0°，故默认即朝上）。
+    rotation_deg 为五角星自转角（叠加在 orientation 之上，默认 0）。
+    整章旋转仍由 spec["rotation_deg"] 控制（模板默认 0°，故默认即朝上）。
     """
-    base = math.pi / 2 + (0 if orientation == "up" else math.pi)
+    base = math.pi / 2 + (0 if orientation == "up" else math.pi) + math.radians(rotation_deg or 0.0)
     pts = []
     cy_eff = cy - offset_y
     for i in range(10):
@@ -269,6 +288,48 @@ def star_pts(cx, cy, Rout, orientation="up", offset_y=0.0):
         rad = Rout if i % 2 == 0 else Rout * 0.382
         pts.append((cx + rad * math.cos(ang), cy_eff - rad * math.sin(ang)))
     return pts
+
+
+# ----------------------------------------------------------------------------
+# 统一几何微调层（geo）—— 所有模板族共用同一套可调基准
+#   spec["geo"] = {
+#     "text_dir": 1|-1|None,   # 文字弧（中文名称/章名等）环绕方向: 1=顺时针, -1=逆时针
+#     "num_dir":  1|-1|None,   # 数字弧（备案编码/税号等）环绕方向
+#     "text_flip": bool,       # 文字字符翻面（附加 180°）
+#     "num_flip":  bool,       # 数字字符翻面（附加 180°）
+#     "star_rot":  float,      # 五角星自转角（度）
+#   }
+# ----------------------------------------------------------------------------
+def _arc_role(text):
+    """弧排文字角色：'num'=纯 ASCII 字母数字（备案编码/税号等）；'text'=含中文（名称/章名等）。"""
+    s = str(text or "")
+    if s and all((c.isdigit() or (c.isascii() and c.isalpha())) for c in s):
+        return "num"
+    return "text"
+
+
+def _geo_of(spec):
+    return (spec or {}).get("geo") or {}
+
+
+def _geo_arc(spec, text, direction, rot_offset):
+    """按 geo 微调计算弧排的有效 direction 与 rot_offset（缺省沿用模板原值）。"""
+    g = _geo_of(spec)
+    role = _arc_role(text)
+    d = g.get("num_dir" if role == "num" else "text_dir")
+    if d in (1, -1):
+        direction = d
+    if g.get("num_flip" if role == "num" else "text_flip"):
+        rot_offset = (rot_offset or 0.0) + 180.0
+    return direction, rot_offset
+
+
+def _geo_star_deg(spec):
+    """五角星自转角（叠加在 orientation 基准之上）。"""
+    try:
+        return float(_geo_of(spec).get("star_rot") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 # ----------------------------------------------------------------------------
@@ -325,10 +386,21 @@ def trim_white(im):
 def build_svg(spec, title="印章"):
     g = geom(spec)
     cx, cy = g["cx"], g["cy"]
-    ink = spec["ink"]
+    face_ink = spec["ink"]                       # 印泥真实色（凹面时用作印面底色）
+    concave = (spec.get("face") == "concave")    # 凹面/阴文：红底白字（白文）
+    ink = "#FFFFFF" if concave else face_ink     # 描边/文字用色
     fam = _font_family_css(spec.get("font", "song"))
     e = [f'<rect x="0" y="0" width="{g["W"]}" height="{g["H"]}" fill="white"/>']
     f = "{:.2f}"
+    if concave:                                  # 凹面：先铺满印面底色，随后笔画以白色"镂空"成字
+        if spec["shape"] == "circle":
+            rr = g["Rb"] + spec["border_mm"] * PPM / 2
+            e.append(f'<circle cx="{f.format(cx)}" cy="{f.format(cy)}" r="{f.format(rr)}" fill="{face_ink}"/>')
+        elif spec["shape"] == "ellipse":
+            e.append(f'<ellipse cx="{f.format(cx)}" cy="{f.format(cy)}" rx="{f.format(g["Rx"])}" ry="{f.format(g["Ry"])}" fill="{face_ink}"/>')
+        else:
+            S = g["S"]
+            e.append(f'<rect x="{f.format(cx - S)}" y="{f.format(cy - S)}" width="{f.format(2 * S)}" height="{f.format(2 * S)}" fill="{face_ink}"/>')
 
     def txt(x, y, s, fs, rot, font_tag):
         return (f'<text x="{f.format(x)}" y="{f.format(y)}" font-family="{_font_family_css(font_tag)}" '
@@ -356,14 +428,15 @@ def build_svg(spec, title="印章"):
             r = a["r_ratio"] * Rb
             fs = a["font_size_mm"] * PPM
             ft = a.get("font", spec.get("font", "song"))
+            dir_e, rot_e = _geo_arc(spec, a["text"], a.get("direction", 1), a.get("rot_offset", 0.0))
             if a.get("arc", "full") == "full":
                 placed = ring_chars_full(a["text"], r, cx, cy,
                                          a.get("head_space", 1), a.get("tail_space", 1),
-                                         a.get("seam_deg", 180.0))
+                                         a.get("seam_deg", 180.0), dir_e, rot_e)
             else:
                 span = a.get("span_deg", 150.0)
                 cdeg = a.get("center_deg", 0.0 if a["arc"] == "top" else 180.0)
-                placed = arc_even(a["text"], r, r, cx, cy, span, cdeg, a.get("direction", 1), a.get("rot_offset", 0.0))
+                placed = arc_even(a["text"], r, r, cx, cy, span, cdeg, dir_e, rot_e)
             for ch, x, y, rot in placed:
                 if ch is None:
                     continue
@@ -383,7 +456,7 @@ def build_svg(spec, title="印章"):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM)) + " Z"
+            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM, _geo_star_deg(spec))) + " Z"
             e.append(f'<path d="{d}" fill="{ink}"/>')
 
     elif spec["shape"] == "ellipse":
@@ -409,14 +482,15 @@ def build_svg(spec, title="印章"):
             rx = ry * (g["Rx_in"] / g["Ry_in"])
             fs = a["font_size_mm"] * PPM
             ft = a.get("font", spec.get("font", "song"))
+            dir_e, rot_e = _geo_arc(spec, a["text"], a.get("direction", 1), a.get("rot_offset", 0.0))
             if a.get("arc", "full") == "full":
                 placed = ellipse_ring_full(a["text"], rx, ry, cx, cy,
                                            a.get("head_space", 1), a.get("tail_space", 1),
-                                           a.get("seam_deg", 180.0))
+                                           a.get("seam_deg", 180.0), dir_e, rot_e)
             else:
                 span = a.get("span_deg", 150.0)
                 cdeg = a.get("center_deg", 0.0 if a["arc"] == "top" else 180.0)
-                placed = arc_even(a["text"], rx, ry, cx, cy, span, cdeg, a.get("direction", 1), a.get("rot_offset", 0.0))
+                placed = arc_even(a["text"], rx, ry, cx, cy, span, cdeg, dir_e, rot_e)
             for ch, x, y, rot in placed:
                 if ch is None:
                     continue
@@ -436,7 +510,7 @@ def build_svg(spec, title="印章"):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM)) + " Z"
+            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM, _geo_star_deg(spec))) + " Z"
             e.append(f'<path d="{d}" fill="{ink}"/>')
 
     else:  # square
@@ -500,9 +574,20 @@ def build_png(spec):
     g = geom(spec)
     W, H = g["W"], g["H"]
     cx, cy = g["cx"], g["cy"]
-    ink = _ink_rgb(spec["ink"])
+    face_ink = _ink_rgb(spec["ink"])             # 印泥真实色（凹面时用作印面底色）
+    concave = (spec.get("face") == "concave")    # 凹面/阴文：红底白字（白文）
+    ink = (255, 255, 255) if concave else face_ink
     cv = Image.new("RGBA", (W, H), (255, 255, 255, 255))
     d = ImageDraw.Draw(cv)
+    if concave:                                  # 凹面：先铺满印面底色，随后笔画以白色"镂空"成字
+        if spec["shape"] == "circle":
+            rr = g["Rb"] + spec["border_mm"] * PPM / 2
+            d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=face_ink)
+        elif spec["shape"] == "ellipse":
+            d.ellipse([cx - g["Rx"], cy - g["Ry"], cx + g["Rx"], cy + g["Ry"]], fill=face_ink)
+        else:
+            S = g["S"]
+            d.rectangle([cx - S, cy - S, cx + S, cy + S], fill=face_ink)
 
     if spec["shape"] == "circle":
         Rb = g["Rb"]
@@ -522,14 +607,15 @@ def build_png(spec):
             r = a["r_ratio"] * Rb
             fs = a["font_size_mm"] * PPM
             ft = a.get("font", spec.get("font", "song"))
+            dir_e, rot_e = _geo_arc(spec, a["text"], a.get("direction", 1), a.get("rot_offset", 0.0))
             if a.get("arc", "full") == "full":
                 placed = ring_chars_full(a["text"], r, cx, cy,
                                          a.get("head_space", 1), a.get("tail_space", 1),
-                                         a.get("seam_deg", 180.0))
+                                         a.get("seam_deg", 180.0), dir_e, rot_e)
             else:
                 span = a.get("span_deg", 150.0)
                 cdeg = a.get("center_deg", 0.0 if a["arc"] == "top" else 180.0)
-                placed = arc_even(a["text"], r, r, cx, cy, span, cdeg, a.get("direction", 1), a.get("rot_offset", 0.0))
+                placed = arc_even(a["text"], r, r, cx, cy, span, cdeg, dir_e, rot_e)
             for ch, x, y, rot in placed:
                 if ch is None:
                     continue
@@ -545,7 +631,7 @@ def build_png(spec):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM), fill=ink)
+            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM, _geo_star_deg(spec)), fill=ink)
 
     elif spec["shape"] == "ellipse":
         Rx_in, Ry_in = g["Rx_in"], g["Ry_in"]
@@ -567,14 +653,15 @@ def build_png(spec):
             rx = ry * (g["Rx_in"] / g["Ry_in"])
             fs = a["font_size_mm"] * PPM
             ft = a.get("font", spec.get("font", "song"))
+            dir_e, rot_e = _geo_arc(spec, a["text"], a.get("direction", 1), a.get("rot_offset", 0.0))
             if a.get("arc", "full") == "full":
                 placed = ellipse_ring_full(a["text"], rx, ry, cx, cy,
                                            a.get("head_space", 1), a.get("tail_space", 1),
-                                           a.get("seam_deg", 180.0))
+                                           a.get("seam_deg", 180.0), dir_e, rot_e)
             else:
                 span = a.get("span_deg", 150.0)
                 cdeg = a.get("center_deg", 0.0 if a["arc"] == "top" else 180.0)
-                placed = arc_even(a["text"], rx, ry, cx, cy, span, cdeg, a.get("direction", 1), a.get("rot_offset", 0.0))
+                placed = arc_even(a["text"], rx, ry, cx, cy, span, cdeg, dir_e, rot_e)
             for ch, x, y, rot in placed:
                 if ch is None:
                     continue
@@ -590,7 +677,7 @@ def build_png(spec):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM), fill=ink)
+            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM, _geo_star_deg(spec)), fill=ink)
 
     else:  # square
         S = g["S"]

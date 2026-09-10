@@ -113,10 +113,49 @@
           <button class="ghost" type="button" data-rot="180">⟳180</button>
           <span id="rotVal" class="hint" style="align-self:center;min-width:40px">0°</span>
         </div>
+        <div class="btns" id="faceCtl" style="margin-top:8px">
+          <span class="hint" style="align-self:center">印面效果：</span>
+          <button class="ghost" type="button" data-face="convex">凸面（阳文·红字）</button>
+          <button class="ghost" type="button" data-face="concave">凹面（阴文·白文）</button>
+          <span id="faceVal" class="hint" style="align-self:center">凸面</span>
+        </div>
       </div>
       <div class="card" data-page-node-id="N96lGho0ioUaVneCBXzDfF">
         <h3 style="margin-top:0" data-page-node-id="PUR22Bw6Tw9tjzAJ2JGlun">参数（修改即时预览）</h3>
         <div class="form" id="form" data-page-node-id="pRRXBcAH6IAKHzta7gmMBi"></div>
+        <details class="geo" id="geoPanel" open style="margin-top:16px;border-top:1px dashed #d7dbe0;padding-top:10px">
+          <summary style="cursor:pointer;font-weight:600">几何微调（统一基准 · 所有模板通用）</summary>
+          <div class="field" style="margin-top:8px">
+            <label>文字环绕方向 <span class="hint">(text_dir)</span></label>
+            <select id="geoTextDir"><option value="">沿用默认</option><option value="1">顺时针（正读）</option><option value="-1">逆时针（反读）</option></select>
+          </div>
+          <div class="field">
+            <label>数字环绕方向 <span class="hint">(num_dir)</span></label>
+            <select id="geoNumDir"><option value="">沿用默认</option><option value="1">顺时针（正读）</option><option value="-1">逆时针（反读）</option></select>
+          </div>
+          <div class="field">
+            <label>文字字符朝向 <span class="hint">(text_flip)</span></label>
+            <select id="geoTextFlip"><option value="">沿用默认</option><option value="1">翻面（+180°）</option></select>
+          </div>
+          <div class="field">
+            <label>数字字符朝向 <span class="hint">(num_flip)</span></label>
+            <select id="geoNumFlip"><option value="">沿用默认</option><option value="1">翻面（+180°）</option></select>
+          </div>
+          <div class="field">
+            <label>五角星旋转角 <span class="hint">(star_rot)</span></label>
+            <input type="range" id="geoStarRot" min="0" max="360" step="1" value="0" style="width:70%;vertical-align:middle">
+            <span id="geoStarVal" class="hint" style="margin-left:6px">0°</span>
+          </div>
+          <div class="btns" id="geoStarCtl" style="margin-top:2px">
+            <button class="ghost" type="button" data-star="0">0°</button>
+            <button class="ghost" type="button" data-star="36">36°</button>
+            <button class="ghost" type="button" data-star="72">72°</button>
+            <button class="ghost" type="button" data-star="90">90°</button>
+            <button class="ghost" type="button" data-star="180">180°</button>
+            <button class="ghost" type="button" id="geoReset">重置全部</button>
+          </div>
+          <p class="hint" style="margin:6px 0 0">环绕方向 = 字符沿弧的排列顺序；五角星旋转角叠加在「顶点朝上」基准之上。上述微调会随「我的模板 / 项目 JSON」一并保存。</p>
+        </details>
       </div>
     </div>
 
@@ -317,20 +356,20 @@ function geom(spec){
   return g;
 }
 
-function ringCharsFull(text, r, cx, cy, head=1, tail=1, seam=180){
+function ringCharsFull(text, r, cx, cy, head=1, tail=1, seam=180, direction=1, rotOffset=0){
   const n_text=text.length, n_gap=head+tail;
   let N=n_text+n_gap; if(N<2){N=2; n_gap=Math.max(0,2-n_text);}
-  const pitch=360/N, out=[];
+  const pitch=360/N, out=[], d=(direction>=0)?1:-1;
   for(let i=0;i<N;i++){
-    const th_deg=seam+(i+0.5-N/2)*pitch, th=th_deg*Math.PI/180;
-    const x=cx+r*Math.sin(th), y=cy-r*Math.cos(th), rot=th_deg;
+    const th_deg=seam+d*(i+0.5-N/2)*pitch, th=th_deg*Math.PI/180;
+    const x=cx+r*Math.sin(th), y=cy-r*Math.cos(th), rot=(((th_deg+rotOffset)%360)+360)%360;
     if(i<head||i>=N-tail) out.push([null,x,y,rot]);
     else out.push([text[i-head],x,y,rot]);
   }
   return out;
 }
 
-function ellipseRingFull(text, Rx, Ry, cx, cy, head=1, tail=1, seam=180){
+function ellipseRingFull(text, Rx, Ry, cx, cy, head=1, tail=1, seam=180, direction=1, rotOffset=0){
   const ns=2400, ths=[];
   for(let i=0;i<ns;i++) ths.push(2*Math.PI*i/(ns-1));
   const px=[],py=[];
@@ -338,11 +377,11 @@ function ellipseRingFull(text, Rx, Ry, cx, cy, head=1, tail=1, seam=180){
   const cum=[0];
   for(let i=1;i<ns;i++){ const dx=px[i]-px[i-1], dy=py[i]-py[i-1]; cum.push(cum[i-1]+Math.hypot(dx,dy)); }
   const total=cum[ns-1], N=text.length+head+tail;
-  const pitch=360/N, out=[];
+  const pitch=360/N, out=[], d=(direction>=0)?1:-1;
   for(let i=0;i<N;i++){
-    const th_deg=seam+(i+0.5-N/2)*pitch, t=(th_deg%360)/360, target=t*total;
+    const th_deg=seam+d*(i+0.5-N/2)*pitch, t=((th_deg%360)+360)%360/360, target=t*total;
     let idx=0; while(idx<ns-1 && cum[idx]<target) idx++;
-    const x=cx+Rx*Math.sin(ths[idx]), y=cy-Ry*Math.cos(ths[idx]), rot=th_deg;
+    const x=cx+Rx*Math.sin(ths[idx]), y=cy-Ry*Math.cos(ths[idx]), rot=(((th_deg+rotOffset)%360)+360)%360;
     if(i<head||i>=N-tail) out.push([null,x,y,rot]);
     else out.push([text[i-head],x,y,rot]);
   }
@@ -374,9 +413,10 @@ function arcEven(text, rx, ry, cx, cy, span=150, center=0, direction=1, rotOffse
   return out;
 }
 
-function starPts(cx, cy, Rout, orientation="up", offsetY=0){
+function starPts(cx, cy, Rout, orientation="up", offsetY=0, rotationDeg=0){
   // 统一基准：orientation 缺省="up"（顶点朝上）；"down" 仅作引擎兜底
-  const base=Math.PI/2 + (orientation==="up"?0:Math.PI);
+  // rotationDeg：五角星自转角（叠加在 orientation 之上）
+  const base=Math.PI/2 + (orientation==="up"?0:Math.PI) + (rotationDeg||0)*Math.PI/180;
   const pts=[];
   const cyEff = cy - offsetY;
   for(let i=0;i<10;i++){
@@ -386,12 +426,41 @@ function starPts(cx, cy, Rout, orientation="up", offsetY=0){
   return pts;
 }
 
+/* 统一几何微调层（geo）—— 与 Python seal_core 同源
+   spec.geo = { text_dir, num_dir, text_flip, num_flip, star_rot } */
+function _arcRole(text){
+  const s=String(text||"");
+  // 纯 ASCII 字母数字（备案编码/税号）→ num；含中文 → text
+  return (s && [...s].every(c=>/\d/.test(c) || /[A-Za-z]/.test(c))) ? "num" : "text";
+}
+function _geoOf(spec){ return (spec && spec.geo) || {}; }
+function _geoArc(spec, text, direction, rotOffset){
+  const g=_geoOf(spec), role=_arcRole(text);
+  let d=direction, ro=rotOffset||0;
+  const dv=g[role==="num"?"num_dir":"text_dir"];
+  if(dv===1||dv===-1) d=dv;
+  if(g[role==="num"?"num_flip":"text_flip"]) ro=ro+180;
+  return [d, ro];
+}
+function _geoStarDeg(spec){ const v=_geoOf(spec).star_rot; return (typeof v==="number" && isFinite(v))?v:0; }
+
 function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 
 function buildSVG(spec, title){
-  const g=geom(spec), cx=g.cx, cy=g.cy, ink=spec.ink, f="{:.2f}".replace; // placeholder
+  const g=geom(spec), cx=g.cx, cy=g.cy;
+  const faceInk=spec.ink, concave=(spec.face==="concave"), ink=concave?"#FFFFFF":faceInk, f="{:.2f}".replace; // placeholder
   const F=(v)=>v.toFixed(2);
   const e=[`<rect x="0" y="0" width="${g.W}" height="${g.H}" fill="white"/>`];
+  if(concave){  // 凹面/阴文：先铺满印面底色，随后笔画以白色"镂空"成字（白文）
+    if(spec.shape==="circle"){
+      const rr=g.Rb+spec.border_mm*PPM/2;
+      e.push(`<circle cx="${F(cx)}" cy="${F(cy)}" r="${F(rr)}" fill="${faceInk}"/>`);
+    } else if(spec.shape==="ellipse"){
+      e.push(`<ellipse cx="${F(cx)}" cy="${F(cy)}" rx="${F(g.Rx)}" ry="${F(g.Ry)}" fill="${faceInk}"/>`);
+    } else {
+      e.push(`<rect x="${F(cx-g.S)}" y="${F(cy-g.S)}" width="${F(2*g.S)}" height="${F(2*g.S)}" fill="${faceInk}"/>`);
+    }
+  }
   function txt(x,y,s,fs,rot,fontTag){
     return `<text x="${F(x)}" y="${F(y)}" font-family="${fontCss(fontTag)}" font-size="${F(fs)}" fill="${ink}" text-anchor="middle" dominant-baseline="central" transform="rotate(${F(rot)} ${F(x)} ${F(y)})">${esc(s)}</text>`;
   }
@@ -406,8 +475,9 @@ function buildSVG(spec, title){
     for(const rr of (spec.outer_extra_rings||[])) e.push(`<circle cx="${F(cx)}" cy="${F(cy)}" r="${F(rr*g.R)}" fill="none" stroke="${ink}" stroke-width="${F(outer_w)}"/>`);
     for(const a of (spec.arcs||[])){
       const r=a.r_ratio*Rb, fs=a.font_size_mm*PPM, ft=a.font||spec.font||"song";
-      const placed = (a.arc==="full")? ringCharsFull(a.text,r,cx,cy,a.head_space||1,a.tail_space||1,a.seam_deg||180)
-                                     : arcEven(a.text,r,r,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180), a.direction||1, a.rot_offset||0);
+      const [dirE,rotE]=_geoArc(spec,a.text,a.direction||1,a.rot_offset||0);
+      const placed = (a.arc==="full")? ringCharsFull(a.text,r,cx,cy,a.head_space||1,a.tail_space||1,a.seam_deg||180,dirE,rotE)
+                                     : arcEven(a.text,r,r,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180), dirE, rotE);
       for(const [ch,x,y,rot] of placed){ if(ch===null) continue; e.push(txt(x,y,ch,fs,rot,ft)); }
     }
     for(const s of (spec.straights||[])){
@@ -420,7 +490,7 @@ function buildSVG(spec, title){
     }
     if(spec.star){
       const st=spec.star, rp=st.diameter_mm*PPM/2;
-      const d="M "+starPts(cx,cy,rp,st.orientation||"up", starOff).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
+      const d="M "+starPts(cx,cy,rp,st.orientation||"up", starOff, _geoStarDeg(spec)).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
       e.push(`<path d="${d}" fill="${ink}"/>`);
     }
   } else if(spec.shape==="ellipse"){
@@ -436,8 +506,9 @@ function buildSVG(spec, title){
     for(const rr of (spec.outer_extra_rings||[])) e.push(`<ellipse cx="${F(cx)}" cy="${F(cy)}" rx="${F(rr*g.Rx)}" ry="${F(rr*g.Ry)}" fill="none" stroke="${ink}" stroke-width="${F(outer_w)}"/>`);
     for(const a of (spec.arcs||[])){
       const ry=a.r_ratio*Ry_in, rx=ry*asp, fs=a.font_size_mm*PPM, ft=a.font||spec.font||"song";
-      const placed = (a.arc==="full")? ellipseRingFull(a.text,rx,ry,cx,cy,a.head_space||1,a.tail_space||1,a.seam_deg||180)
-                                     : arcEven(a.text,rx,ry,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180), a.direction||1, a.rot_offset||0);
+      const [dirE,rotE]=_geoArc(spec,a.text,a.direction||1,a.rot_offset||0);
+      const placed = (a.arc==="full")? ellipseRingFull(a.text,rx,ry,cx,cy,a.head_space||1,a.tail_space||1,a.seam_deg||180,dirE,rotE)
+                                     : arcEven(a.text,rx,ry,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180), dirE, rotE);
       for(const [ch,x,y,rot] of placed){ if(ch===null) continue; e.push(txt(x,y,ch,fs,rot,ft)); }
     }
     for(const s of (spec.straights||[])){
@@ -450,7 +521,7 @@ function buildSVG(spec, title){
     }
     if(spec.star){
       const st=spec.star, rp=st.diameter_mm*PPM/2;
-      const d="M "+starPts(cx,cy,rp,st.orientation||"up", starOff).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
+      const d="M "+starPts(cx,cy,rp,st.orientation||"up", starOff, _geoStarDeg(spec)).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
       e.push(`<path d="${d}" fill="${ink}"/>`);
     }
   } else { // square
@@ -798,6 +869,8 @@ if (typeof document !== "undefined") {
     let curTpl = "current_official";
     let curParams = {};
     let lastPreset = null;
+    const FACE_KEY = "zm_seal_face";           // 印面效果（凸面/凹面）——视图偏好，跨模板/会话保留
+    let faceMode = (localStorage.getItem(FACE_KEY) === "concave") ? "concave" : "convex";
 
     // 左侧模板树
     const cats = {};
@@ -852,6 +925,8 @@ if (typeof document !== "undefined") {
       // 旋转默认值取模板内置（当前样式默认 180°，其余 0°）
       const trial=t.build(coerce(t.params,curParams));
       curParams.rotation_deg = (trial.rotation_deg!==undefined)?trial.rotation_deg:0;
+      curParams.geo = newGeo();          // 几何微调：切换模板时归零（统一基准）
+      syncGeo();
       // 信息卡
       $("infoCard").innerHTML = `<div class="info"><h2>${t.title}</h2>
         <div class="desc">${t.desc}</div>
@@ -892,6 +967,8 @@ if (typeof document !== "undefined") {
       const spec=t.build(vals);
       // 旋转：UI 覆盖模板内置默认（当前样式默认 180°，其余 0°）
       if(curParams.rotation_deg!==undefined) spec.rotation_deg = curParams.rotation_deg;
+      spec.geo = curParams.geo || newGeo();   // 统一几何微调（环绕方向 / 星角）
+      spec.face = faceMode;                   // 印面效果：凸面(阳文)/凹面(阴文)
       // 自定义尺寸提示（如边宽/星径已按比例调整，可能不符备案规范）
       const note=$("tplNote");
       note.textContent = spec.note||"";
@@ -934,7 +1011,7 @@ if (typeof document !== "undefined") {
         if(inkOverride){ ov.ink = inkOverride; }
         const vals=coerce(t.params, ov);
         if(!validate(t,vals)) continue;
-        const spec=t.build(vals), svg=buildSVG(spec,t.title);
+        const spec=t.build(vals); spec.face=faceMode; const svg=buildSVG(spec,t.title);
         const fig=document.createElement("figure");
         fig.innerHTML=`${svg}<figcaption>${t.title}</figcaption>`;
         fig.style.cursor="pointer";
@@ -947,7 +1024,7 @@ if (typeof document !== "undefined") {
     // 项目配置存取
     $("saveProj").onclick=()=>{
       const t=TEMPLATES[curTpl]; const vals=coerce(t.params,curParams);
-      const proj={template:curTpl, params:vals};
+      const proj={template:curTpl, params:vals, geo:(curParams.geo||newGeo())};
       download(new Blob([JSON.stringify(proj,null,2)],{type:"application/json"}), curTpl+".json");
       toast("已保存项目 JSON");
     };
@@ -963,6 +1040,8 @@ if (typeof document !== "undefined") {
         const loaded=Object.assign(defaults, proj.params||{});
         selectTpl(proj.template);          // 重建表单（会把 curParams 置为默认值）
         curParams=loaded;                  // 再覆盖为项目实际保存的参数
+        curParams.geo = proj.geo || newGeo();  // 恢复几何微调
+        syncGeo();
         for(const ps of tinfo.params){     // 回显到表单控件
           const el=document.querySelector(`#form [data-name="${ps.name}"]`);
           if(el) el.value = (curParams[ps.name]!==undefined)?curParams[ps.name]:"";
@@ -1044,6 +1123,54 @@ if (typeof document !== "undefined") {
       b.onclick = ()=> setRotation(parseInt(b.dataset.rot,10));
     });
 
+    /* ================= 印面效果（凸面/凹面） ================= */
+    function refreshFaceBtns(){
+      document.querySelectorAll('#faceCtl button[data-face]').forEach(b=>{
+        b.classList.toggle("active", b.dataset.face === faceMode);
+      });
+      const fv=$("faceVal"); if(fv) fv.textContent = (faceMode==="concave")?"凹面":"凸面";
+    }
+    function setFace(m){
+      faceMode = (m==="concave")?"concave":"convex";
+      try{ localStorage.setItem(FACE_KEY, faceMode); }catch(e){}
+      refreshFaceBtns(); render();
+    }
+    document.querySelectorAll('#faceCtl button[data-face]').forEach(b=>{
+      b.onclick = ()=> setFace(b.dataset.face);
+    });
+    refreshFaceBtns();
+
+    /* ================= 几何微调（统一基准 geo） ================= */
+    // 与 Python seal_core 的 spec["geo"] 同源：环绕方向(text_dir/num_dir) + 字符翻面(text_flip/num_flip) + 五角星自转(star_rot)
+    function newGeo(){ return {text_dir:null, num_dir:null, text_flip:false, num_flip:false, star_rot:0}; }
+    function syncGeo(){
+      const g=curParams.geo||newGeo();
+      const put=(id,v)=>{ const el=$(id); if(el) el.value=(v===null||v===undefined)?"":String(v); };
+      put("geoTextDir", g.text_dir); put("geoNumDir", g.num_dir);
+      put("geoTextFlip", g.text_flip?"1":""); put("geoNumFlip", g.num_flip?"1":"");
+      const sr=$("geoStarRot"); if(sr) sr.value=String(g.star_rot||0);
+      const sv=$("geoStarVal"); if(sv) sv.textContent=(((g.star_rot||0)%360)+360)%360+"°";
+    }
+    function pullGeo(){
+      const v=id=>{ const el=$(id); return el?String(el.value):""; };
+      const g=newGeo();
+      const td=v("geoTextDir"); if(td==="1"||td==="-1") g.text_dir=parseInt(td,10);
+      const nd=v("geoNumDir");  if(nd==="1"||nd==="-1") g.num_dir=parseInt(nd,10);
+      if(v("geoTextFlip")==="1") g.text_flip=true;
+      if(v("geoNumFlip")==="1")  g.num_flip=true;
+      g.star_rot=(((parseFloat(v("geoStarRot"))||0)%360)+360)%360;
+      return g;
+    }
+    function applyGeo(){ curParams.geo=pullGeo(); syncGeo(); render(); }
+    for(const id of ["geoTextDir","geoNumDir","geoTextFlip","geoNumFlip","geoStarRot"]){
+      const el=$(id); if(el) el.oninput=applyGeo;
+    }
+    function setGeoStar(v){ const sr=$("geoStarRot"); if(sr) sr.value=String(v); applyGeo(); }
+    document.querySelectorAll('#geoStarCtl button[data-star]').forEach(b=>{
+      b.onclick=()=> setGeoStar(parseInt(b.dataset.star,10));
+    });
+    { const rs=$("geoReset"); if(rs) rs.onclick=()=>{ curParams.geo=newGeo(); syncGeo(); render(); toast("已重置几何微调"); }; }
+
     /* ================= 条件字段显示（showWhen） ================= */
     function refreshConditional(){
       document.querySelectorAll('#form .field').forEach(f=>{
@@ -1092,7 +1219,9 @@ if (typeof document !== "undefined") {
         const el=document.querySelector(`#form [data-name="${ps.name}"]`);
         if(el) el.value=(loaded[ps.name]!==undefined)?loaded[ps.name]:"";
       }
-      curParams=loaded;                       // 覆盖为保存参数（含 rotation_deg）
+      curParams=loaded;                       // 覆盖为保存参数（含 rotation_deg / geo）
+      if(!curParams.geo) curParams.geo=newGeo();
+      syncGeo();
       refreshConditional();
       const ink=curParams.ink||"#B01F24"; $("inkColor").value=ink; $("inkHex").value=ink;
       refreshRotReadout();
