@@ -65,8 +65,14 @@ for (const id of tplIds) {
   if (convex === concave) bad.push('concave无差异');
   if (convex.indexOf('#FFFFFF') >= 0) bad.push('convex含白描边');
   if (concave.indexOf('#FFFFFF') < 0) bad.push('concave无白描边');
+  // 凹面 = 实物印章正面：必须①整章水平镜像（反字）②所有文字为白（白文）
+  if (concave.indexOf('matrix(-1 0 0 1') < 0) bad.push('concave无水平镜像');
+  if (convex.indexOf('matrix(-1 0 0 1') >= 0) bad.push('convex误带镜像');
+  const tfs = [...concave.matchAll(/<text[^>]*fill="(#[0-9A-Fa-f]{6})"[^>]*>/g)].map(m => m[1].toUpperCase());
+  if (!tfs.length) bad.push('concave无文字');
+  else if (tfs.some(c => c !== '#FFFFFF')) bad.push('concave存在非白文字');
   if (bad.length) problems.push(`[GEO/FACE BAD] ${id}: ${bad.join(',')}`);
-  console.log(`${id.padEnd(20)} convex≠concave=${convex !== concave}  concave-white=${concave.indexOf('#FFFFFF') >= 0}  geo-ok=${!/NaN|undefined|null/.test(geoAdv)}`);
+  console.log(`${id.padEnd(20)} convex≠concave=${convex !== concave}  concave-white=${concave.indexOf('#FFFFFF') >= 0}  concave-mirror=${concave.indexOf('matrix(-1 0 0 1') >= 0}  geo-ok=${!/NaN|undefined|null/.test(geoAdv)}`);
 }
 // 逐模板验证：环绕方向翻转确实改变字符坐标；五角星自转确实改变顶点
 for (const tid of ['official_round', 'current_official', 'invoice_ellipse', 'generic_round']) {

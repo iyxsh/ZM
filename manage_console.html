@@ -119,8 +119,8 @@
         </div>
         <div class="btns" id="faceCtl" style="margin-top:8px">
           <span class="hint" style="align-self:center">印面效果：</span>
-          <button class="ghost" type="button" data-face="convex">凸面（阳文·红字）</button>
-          <button class="ghost" type="button" data-face="concave">凹面（阴文·白文）</button>
+          <button class="ghost" type="button" data-face="convex">凸面（阳文·印出效果·正字）</button>
+          <button class="ghost" type="button" data-face="concave">凹面（阴文·实物章面·反字镜像）</button>
           <span id="faceVal" class="hint" style="align-self:center">凸面</span>
         </div>
         <div class="hint" id="faceDiag" style="margin-top:6px;word-break:break-all"></div>
@@ -538,13 +538,30 @@ function buildSVG(spec, title){
     }
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}">\n${e.join("\n")}\n</svg>`;
-  return applySvgRotation(svg, spec.rotation_deg||0, cx, cy);
+  // 凹面 = 实物印章正面：先整章水平镜像（文字/数字"反字"），再套用整章旋转
+  const faced = (spec.face==="concave") ? applySvgFlip(svg, cx) : svg;
+  return applySvgRotation(faced, spec.rotation_deg||0, cx, cy);
 }
 
 function applySvgRotation(svgStr, deg, cx, cy){
   if(!deg) return svgStr;
   const bgMatch = svgStr.match(/<rect x="0" y="0" width="[^"]*" height="[^"]*" fill="white"\/>/);
   const open = `<g transform="rotate(${deg} ${cx} ${cy})">`;
+  let body = svgStr;
+  if(bgMatch){
+    body = body.replace(bgMatch[0], "");
+    body = body.replace(/<svg([^>]*)>/, `<svg$1>\n${bgMatch[0]}\n${open}`);
+  } else {
+    body = body.replace(/<svg([^>]*)>/, `<svg$1>\n${open}`);
+  }
+  return body.replace(/<\/svg>/, `</g>\n</svg>`);
+}
+
+// 凹面（实物印章正面）：整章水平镜像 —— 印章是"印版"，正面文字必为反字（镜像），盖印后才转正。
+// matrix(-1,0,0,1, 2*cx, 0) 即关于 x=cx 的左右翻转；圆/椭圆/方边框与顶点朝上的五角星左右对称，外形不变。
+function applySvgFlip(svgStr, cx){
+  const open = `<g transform="matrix(-1 0 0 1 ${(2*cx).toFixed(4)} 0)">`;
+  const bgMatch = svgStr.match(/<rect x="0" y="0" width="[^"]*" height="[^"]*" fill="white"\/>/);
   let body = svgStr;
   if(bgMatch){
     body = body.replace(bgMatch[0], "");
@@ -877,7 +894,7 @@ if (typeof document !== "undefined") {
     let lastPresetInk = null;                  // 预设最近一次套色（供参数无关控件刷新时复用）
     let lastSpec = null, lastSpecTpl = null;   // 最近一次可渲染的 spec（参数暂不合法时兜底，保证 旋转/几何/印面 仍能预览）
     const FACE_KEY = "zm_seal_face";           // 印面效果（凸面/凹面）——视图偏好，跨模板/会话保留
-    let faceMode = "convex";                   // 默认凸面（阳文·红字）
+    let faceMode = "convex";                   // 默认凸面（阳文·印出效果·正字）
     try{ if(localStorage.getItem(FACE_KEY) === "concave") faceMode = "concave"; }catch(e){}
 
     // 左侧模板树
@@ -996,10 +1013,14 @@ if (typeof document !== "undefined") {
         const tf=[...svg.matchAll(/<text[^>]*fill="(#[0-9A-Fa-f]{6})"[^>]*>/g)].map(m=>m[1].toUpperCase());
         const uniq=[...new Set(tf)];
         const nWhite=tf.filter(c=>c==="#FFFFFF").length;
-        diag.style.color = (faceMode==="concave" && tf.length && nWhite===tf.length) ? "#15803d" : "#64748b";
+        const mirrored = svg.indexOf("matrix(-1 0 0 1")>=0;   // 凹面=水平镜像（反字）
+        const okConcave = (tf.length>0) && (nWhite===tf.length) && mirrored;
+        diag.style.color = (faceMode==="concave") ? (okConcave?"#15803d":"#b91c1c") : "#64748b";
         diag.textContent = `渲染自检 · 印面=${faceMode==="concave"?"凹面":"凸面"} · `
-          + `文字元素 ${tf.length} 个 · 填充色 ${uniq.join(" / ")||"—"} · 白色 ${nWhite} 个`
-          + (faceMode==="concave" ? (tf.length && nWhite===tf.length ? " → 白文已生效 ✓" : " → 异常：仍有非白色文字 ✗") : "");
+          + `文字元素 ${tf.length} 个 · 填充色 ${uniq.join(" / ")||"—"} · 白色 ${nWhite} 个 · 镜像=${mirrored?"是":"否"}`
+          + (faceMode==="concave"
+              ? (okConcave ? " → 白文反字已生效 ✓" : " → 异常：白文/镜像未生效 ✗")
+              : " → 正向印迹");
       }
     }
 

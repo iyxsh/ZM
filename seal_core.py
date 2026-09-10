@@ -37,6 +37,12 @@ spec 结构（均由 templates.py 解析生成，引擎不做业务假设）：
      "num_flip":  bool,        # 数字字符翻面（附加 180°）
      "star_rot":  float,       # 五角星自转角（度，叠加在 orientation 之上）
   },
+  "rotation_deg": float,       # 整章旋转（度）
+  "face": "convex" | "concave",# 印面视角（缺省 convex）
+                               #   convex  = 凸面/阳文：印出来的效果（白底红字，文字正向可读）
+                               #   concave = 凹面/阴文：**实物印章正面**（红底白字 +
+                               #             整章水平镜像"反字"）。印章本身是"印版"，
+                               #             其正面文字必为镜像（反刻），盖印一次后才转正。
 }
 
 字体标签映射（自动回退到系统可用字体）:
@@ -387,7 +393,7 @@ def build_svg(spec, title="印章"):
     g = geom(spec)
     cx, cy = g["cx"], g["cy"]
     face_ink = spec["ink"]                       # 印泥真实色（凹面时用作印面底色）
-    concave = (spec.get("face") == "concave")    # 凹面/阴文：红底白字（白文）
+    concave = (spec.get("face") == "concave")    # 凹面/阴文：实物章面（红底白字 + 整章水平镜像"反字"）
     ink = "#FFFFFF" if concave else face_ink     # 描边/文字用色
     fam = _font_family_css(spec.get("font", "song"))
     e = [f'<rect x="0" y="0" width="{g["W"]}" height="{g["H"]}" fill="white"/>']
@@ -532,6 +538,8 @@ def build_svg(spec, title="印章"):
 
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{g["W"]}" height="{g["H"]}" '
            f'viewBox="0 0 {g["W"]} {g["H"]}">\n' + "\n".join(e) + "\n</svg>")
+    if spec.get("face") == "concave":
+        svg = _apply_svg_flip(svg, cx)      # 凹面=实物印章正面：整章水平镜像（文字/数字"反字"）
     return _apply_svg_rotation(svg, spec.get("rotation_deg", 0), cx, cy)
 
 
@@ -556,6 +564,29 @@ def _apply_svg_rotation(svg_str, deg, cx, cy):
     return body
 
 
+def _apply_svg_flip(svg_str, cx):
+    """把 SVG 内容整体**水平镜像**（用于 face="concave"：实物印章正面的"反字"）。
+
+    印章是一个"印版"：其正面文字必然是镜像（反刻），盖到纸上才转正。
+    matrix(-1,0,0,1, 2*cx, 0) 即关于 x=cx 的左右翻转；数字/文字随之变反，
+    而圆/椭圆/方边框与（顶点朝上的）五角星左右对称，镜像后外形不变。
+
+    背景 <rect fill="white"> 留在 <g> 外保持静止。
+    """
+    import re as _re
+    inner_open = ('<g transform="matrix(-1 0 0 1 {:.4f} 0)">'.format(2.0 * cx))
+    bg_match = _re.search(r'<rect x="0" y="0" width="[^"]*" height="[^"]*" fill="white"/>', svg_str)
+    body = svg_str
+    if bg_match:
+        bg = bg_match.group(0)
+        body = body.replace(bg, "", 1)
+        body = _re.sub(r'(<svg[^>]*>)', lambda m: m.group(1) + '\n' + bg + '\n' + inner_open,
+                       body, count=1)
+    else:
+        body = _re.sub(r'(<svg[^>]*>)', lambda m: m.group(1) + '\n' + inner_open, body, count=1)
+    return body.replace('</svg>', '</g>\n</svg>', 1)
+
+
 def _apply_png_rotation(im, deg):
     """PIL 图整体旋转 deg°，保持原画布尺寸，背景填白。"""
     if not deg:
@@ -575,7 +606,7 @@ def build_png(spec):
     W, H = g["W"], g["H"]
     cx, cy = g["cx"], g["cy"]
     face_ink = _ink_rgb(spec["ink"])             # 印泥真实色（凹面时用作印面底色）
-    concave = (spec.get("face") == "concave")    # 凹面/阴文：红底白字（白文）
+    concave = (spec.get("face") == "concave")    # 凹面/阴文：实物章面（红底白字 + 整章水平镜像"反字"）
     ink = (255, 255, 255) if concave else face_ink
     cv = Image.new("RGBA", (W, H), (255, 255, 255, 255))
     d = ImageDraw.Draw(cv)
@@ -691,6 +722,8 @@ def build_png(spec):
             ft = c.get("font", spec.get("font", "song"))
             _paste(cv, c["text"], x, y, c.get("rot", 0.0), font_(ft, fs), ink)
 
+    if concave:
+        cv = cv.transpose(Image.FLIP_LEFT_RIGHT)   # 凹面=实物印章正面：水平镜像（文字/数字"反字"）
     return _apply_png_rotation(cv, spec.get("rotation_deg", 0))
 
 

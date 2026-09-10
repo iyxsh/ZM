@@ -344,9 +344,12 @@ chk('切换凹面(白文)生效并持久化', () => {
   if (!tfs.length) return '凹面 SVG 中未找到文字元素';
   const nonWhite = tfs.filter(c => c !== '#FFFFFF');
   if (nonWhite.length) return `凹面下仍有 ${nonWhite.length}/${tfs.length} 个文字元素非白色：${[...new Set(nonWhite)].join(',')}`;
-  // 凸面下必须没有白色文字（反向验证）
+  // 关键断言：凹面必须"整章水平镜像"——实物印章正面是反字（印版），盖印后才转正
+  if (concave.indexOf('matrix(-1 0 0 1') < 0) return '凹面未应用水平镜像（反字）';
+  // 凸面下必须没有白色文字、且不得带镜像（反向验证）
   const kts = [...convex.matchAll(/<text[^>]*fill="(#[0-9A-Fa-f]{6})"[^>]*>/g)].map(m => m[1].toUpperCase());
   if (kts.some(c => c === '#FFFFFF')) return '凸面下出现白色文字';
+  if (convex.indexOf('matrix(-1 0 0 1') >= 0) return '凸面不应带镜像变换';
   if (store.get('zm_seal_face') !== 'concave') return '未持久化印面偏好';
   if ($('faceVal').textContent !== '凹面') return '印面读数未更新';
   const cb = faceBtns.find(x => x.dataset.face === 'convex'); cb.onclick();
