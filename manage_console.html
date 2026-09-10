@@ -37,6 +37,7 @@
   .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
   button{font:inherit;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;padding:8px 14px;border-radius:8px}
   button.ghost{background:#fff;color:var(--accent)}
+  button.ghost.active{background:var(--accent);color:#fff}   /* 凸面/凹面、旋转等切换按钮的选中态 */
   button.blue{border-color:var(--accent2);background:var(--accent2)}
   .preset-list{display:flex;gap:10px;flex-wrap:wrap}
   .preset-list .p{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;min-width:200px}
@@ -869,8 +870,11 @@ if (typeof document !== "undefined") {
     let curTpl = "current_official";
     let curParams = {};
     let lastPreset = null;
+    let lastPresetInk = null;                  // 预设最近一次套色（供参数无关控件刷新时复用）
+    let lastSpec = null, lastSpecTpl = null;   // 最近一次可渲染的 spec（参数暂不合法时兜底，保证 旋转/几何/印面 仍能预览）
     const FACE_KEY = "zm_seal_face";           // 印面效果（凸面/凹面）——视图偏好，跨模板/会话保留
-    let faceMode = (localStorage.getItem(FACE_KEY) === "concave") ? "concave" : "convex";
+    let faceMode = "convex";                   // 默认凸面（阳文·红字）
+    try{ if(localStorage.getItem(FACE_KEY) === "concave") faceMode = "concave"; }catch(e){}
 
     // 左侧模板树
     const cats = {};
@@ -963,9 +967,14 @@ if (typeof document !== "undefined") {
     function render(){
       const t=TEMPLATES[curTpl];
       const vals=coerce(t.params,curParams);
-      if(!validate(t,vals)) return;
-      const spec=t.build(vals);
-      // 旋转：UI 覆盖模板内置默认（当前样式默认 180°，其余 0°）
+      let base=null;
+      if(validate(t,vals)){ base=t.build(vals); lastSpec=base; lastSpecTpl=curTpl; }
+      // 参数暂不合法时不再冻结预览：沿用本模板上次可渲染的 spec，
+      // 使「旋转 / 几何微调 / 印面效果」这类与参数无关的控件仍能即时生效
+      else if(lastSpecTpl===curTpl && lastSpec){ base=lastSpec; }
+      if(!base) return;
+      const spec=Object.assign({}, base);     // 浅拷贝，避免污染缓存的 lastSpec
+      // 旋转：UI 覆盖模板内置默认
       if(curParams.rotation_deg!==undefined) spec.rotation_deg = curParams.rotation_deg;
       spec.geo = curParams.geo || newGeo();   // 统一几何微调（环绕方向 / 星角）
       spec.face = faceMode;                   // 印面效果：凸面(阳文)/凹面(阴文)
@@ -1001,8 +1010,9 @@ if (typeof document !== "undefined") {
     function dlBoth(){ dlSvg(); dlPng(); }
     $("dlSvg").onclick=dlSvg; $("dlPng").onclick=dlPng; $("dlBoth").onclick=dlBoth;
 
-    function runPreset(pid, inkOverride){
+    function runPreset(pid, inkOverride, silent){
       lastPreset = pid;
+      lastPresetInk = inkOverride || null;
       const p=PRESETS[pid], res=$("presetResult"); res.innerHTML=`<h3 style="margin:0 0 4px">${p.title} 预览</h3><div class="hint">${p.desc} · 点击单枚可下载</div><div class="preset-grid" id="pg"></div>`;
       const grid=$("pg");
       for(const [tid,over] of p.items){
@@ -1018,7 +1028,12 @@ if (typeof document !== "undefined") {
         fig.onclick=()=>{ download(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}), t.title.replace(/[^\w一-龥]/g,"_")+"_seal.svg"); toast("已下载 "+t.title); };
         grid.appendChild(fig);
       }
-      toast("已生成："+p.title);
+      if(!silent) toast("已生成："+p.title);
+    }
+    // 印面效果 / 旋转 / 几何微调变化时，同步刷新已展示的套章预览
+    function refreshPreset(){
+      const box=$("presetResult");
+      if(lastPreset && PRESETS[lastPreset] && box && box.innerHTML.trim()) runPreset(lastPreset, lastPresetInk, true);
     }
 
     // 项目配置存取
@@ -1117,8 +1132,14 @@ if (typeof document !== "undefined") {
     };
 
     /* ================= 旋转控制 ================= */
-    function refreshRotReadout(){ const el=$("rotVal"); if(el) el.textContent = ((curParams.rotation_deg||0)%360)+"°"; }
-    function setRotation(deg){ curParams.rotation_deg = ((deg%360)+360)%360; refreshRotReadout(); render(); }
+    function refreshRotReadout(){
+      const cur=(((curParams.rotation_deg||0)%360)+360)%360;
+      const el=$("rotVal"); if(el) el.textContent = cur+"°";
+      document.querySelectorAll('#rotCtl button[data-rot]').forEach(b=>{
+        b.classList.toggle("active", ((((parseInt(b.dataset.rot,10)||0)%360)+360)%360)===cur);
+      });
+    }
+    function setRotation(deg){ curParams.rotation_deg = ((deg%360)+360)%360; refreshRotReadout(); render(); refreshPreset(); }
     document.querySelectorAll('#rotCtl button[data-rot]').forEach(b=>{
       b.onclick = ()=> setRotation(parseInt(b.dataset.rot,10));
     });
@@ -1133,7 +1154,7 @@ if (typeof document !== "undefined") {
     function setFace(m){
       faceMode = (m==="concave")?"concave":"convex";
       try{ localStorage.setItem(FACE_KEY, faceMode); }catch(e){}
-      refreshFaceBtns(); render();
+      refreshFaceBtns(); render(); refreshPreset();
     }
     document.querySelectorAll('#faceCtl button[data-face]').forEach(b=>{
       b.onclick = ()=> setFace(b.dataset.face);
@@ -1161,7 +1182,7 @@ if (typeof document !== "undefined") {
       g.star_rot=(((parseFloat(v("geoStarRot"))||0)%360)+360)%360;
       return g;
     }
-    function applyGeo(){ curParams.geo=pullGeo(); syncGeo(); render(); }
+    function applyGeo(){ curParams.geo=pullGeo(); syncGeo(); render(); refreshPreset(); }
     for(const id of ["geoTextDir","geoNumDir","geoTextFlip","geoNumFlip","geoStarRot"]){
       const el=$(id); if(el) el.oninput=applyGeo;
     }
