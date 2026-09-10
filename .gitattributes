@@ -1,0 +1,31 @@
+# ============================================================
+# 行尾统一策略
+# ------------------------------------------------------------
+# 背景：开发机 core.autocrlf=true，而 CI 在 Linux 容器内执行。
+#   shell 脚本一旦带 CRLF，容器内会报 `$'\r': command not found` / bad interpreter。
+#   故此处显式声明：文本文件一律以 LF 入库与检出。
+# ============================================================
+* text=auto eol=lf
+
+*.sh    text eol=lf
+*.py    text eol=lf
+*.js    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.json  text eol=lf
+*.toml  text eol=lf
+*.rs    text eol=lf
+Dockerfile*  text eol=lf
+.gitignore   text eol=lf
+.gitattributes text eol=lf
+
+# 二进制：不做任何转换
+*.png  binary
+*.ico  binary
+*.icns binary
+*.AppImage binary
+*.exe  binary
+*.zip  binary
+*.deb  binary
+*.apk  binary
+*.aab  binary

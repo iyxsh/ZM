@@ -1,0 +1,33 @@
+[package]
+name = "zmseal"
+version = "1.0.0"
+description = "离线印章生成器（公章 / 合同章 / 财务章 / 发票章 / 法人章）"
+authors = ["iyxsh"]
+edition = "2021"
+rust-version = "1.77"
+
+# Tauri 2 标准布局：桌面走 bin，移动端走 lib（mobile_entry_point）
+[lib]
+name = "zmseal_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6", features = [] }
+
+[dependencies]
+tauri = { version = "2.11", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+incremental = true
+
+# ---- 2GB runner 取向的发布档（见 PACKAGING-PLAN §11 R1）----
+#   thin LTO：体积收益接近 fat LTO，但内存峰值低得多（fat LTO 在 2GB 上易 OOM）
+#   codegen-units=1 + strip：体积最小
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = "s"
+strip = true
+panic = "abort"

@@ -46,3 +46,13 @@ compare_private_seal_layouts.py
 
 # Dumate deliveries (generated)
 .dumate/deliveries/
+
+# ---- 打包（Round 9）产物与缓存 ----
+# 注意：.gitignore 不支持行尾注释，注释必须独占一行，否则整行都会被当作模式。
+dist/
+.cache/
+.web-stage/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/static/index.html

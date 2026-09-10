@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# ============================================================
+# ZZM 构建脚本 —— 按 $TARGET 分派，产出标准化命名的安装包
+# ------------------------------------------------------------
+# 由 .gitlab-ci.yml 的 build job script 调用：
+#     - bash scripts/build-target.sh
+#
+# 读入环境变量（job variables 注入）：
+#   TARGET       linux | web | android | windows | macos | ios
+#   ARCH         目标架构（进产物名）
+#   FORMATS      逗号分隔的目标格式（appimage,deb / zip / apk,aab / nsis）
+#   CROSS        "" | android | xwin
+#   TAURI_ARGS   追加给 tauri build 的参数（如 "--target aarch64"）
+#   TIER         dev | test | prod
+#   PRODUCT      zmseal
+#   TAURI_CLI_VER  @tauri-apps/cli 版本（钉版）
+#
+# 产物：dist/${PRODUCT}-${TARGET}-${ARCH}-${TIER}.${ext}
+#      + dist/build.env（dotenv，供后续 stage 引用）
+#      + dist/MANIFEST.json
+# ============================================================
+set -euo pipefail
+
+TARGET="${TARGET:?必须指定 TARGET}"
+TIER="${TIER:-prod}"
+PRODUCT="${PRODUCT:-zmseal}"
+ARCH="${ARCH:-x86_64}"
+FORMATS="${FORMATS:-}"
+CROSS="${CROSS:-}"
+TAURI_ARGS="${TAURI_ARGS:-}"
+TAURI_CLI_VER="${TAURI_CLI_VER:-2.11.4}"
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+DIST="$ROOT/dist"
+rm -rf "$DIST"
+mkdir -p "$DIST"
+
+NAME="${PRODUCT}-${TARGET}-${ARCH}-${TIER}"
+log() { printf '\n\033[1;35m>>> [build:%s]\033[0m %s\n' "$TARGET" "$*"; }
+
+# ---- 预置 dotenv ----
+# CI 的 artifacts.reports.dotenv 指向 dist/build.env；若构建中途失败（set -e 退出），
+# 该文件不存在会导致 GitLab 在收集制品时报错。故先落一个占位版本，结尾再覆盖为真实值。
+{
+  echo "BUILD_NAME=${NAME}"
+  echo "BUILD_ARTIFACT_COUNT=0"
+  echo "BUILD_FILES="
+  echo "BUILD_TIER=${TIER}"
+  echo "BUILD_TARGET=${TARGET}"
+} >"$DIST/build.env"
+
+# ---- 0) 同步静态资源：manage_console.html 是唯一 UI 真源 ----
+log "同步 manage_console.html -> src-tauri/static/index.html"
+mkdir -p src-tauri/static
+cp -f manage_console.html src-tauri/static/index.html
+
+# ---- 1) tauri CLI（钉版，npx 使用 npmmirror 缓存）----
+TAURI_CLI="npx -y @tauri-apps/cli@${TAURI_CLI_VER}"
+export APPIMAGE_EXTRACT_AND_RUN=1   # 规避容器内 FUSE 不可用
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"  # 2GB runner：强制单并发
+
+# tier -> 构建档
+case "$TIER" in
+  dev)  PROFILE_ARGS="--debug" ;;
+  *)    PROFILE_ARGS="" ;;
+esac
+
+gen_icons() {
+  log "从 app-icon.png 生成全平台图标集"
+  ( cd src-tauri && $TAURI_CLI icon app-icon.png ) \
+    || log "图标生成跳过（沿用仓库内已提交图标）"
+}
+
+collect() { # $1=查找根 $2=文件名通配 $3=目标文件名
+  local hit
+  hit="$(find "$1" -type f -name "$2" -print 2>/dev/null | head -n1 || true)"
+  if [ -n "$hit" ]; then
+    cp -f "$hit" "$DIST/$3"
+    log "收集产物 $3  <=  ${hit#$ROOT/}"
+  else
+    log "未找到匹配 $2 的产物（根：${1#$ROOT/}）"
+  fi
+}
+
+log "目标=$TARGET 架构=$ARCH 档位=$TIER 格式=$FORMATS 交叉=$CROSS"
+
+case "$TARGET" in
+  # ----------------------------------------------------------
+  linux)
+    gen_icons
+    ( cd src-tauri && $TAURI_CLI build $PROFILE_ARGS --bundles appimage,deb $TAURI_ARGS )
+    collect "src-tauri/target/release/bundle/appimage" "*.AppImage" "${NAME}.AppImage"
+    collect "src-tauri/target/release/bundle/appimage" "*.AppImage.tar.gz" "${NAME}.AppImage.tar.gz"
+    collect "src-tauri/target/release/bundle/deb"      "*.deb"      "${NAME}.deb"
+    ;;
+
+  # ----------------------------------------------------------
+  # web：PWA 兜底包 —— 纯静态，零构建，任何浏览器可用
+  web)
+    log "打包 Web 版（单文件 HTML + 启动说明）"
+    STAGE="$ROOT/.web-stage"
+    rm -rf "$STAGE"; mkdir -p "$STAGE"
+    cp -f manage_console.html "$STAGE/index.html"
+    cat >"$STAGE/README.txt" <<EOF
+ZM 印章生成器 —— Web 版（免安装）
+=================================
+双击 index.html 即可在浏览器中使用（完全离线，无外部依赖）。
+手机：把 index.html 传到手机，用浏览器打开即可。
+版本：${PRODUCT} ${TIER}
+EOF
+    if command -v zip >/dev/null 2>&1; then
+      ( cd "$STAGE" && zip -q -r "$DIST/${NAME}.zip" . )
+    elif command -v python3 >/dev/null 2>&1; then
+      # 无 zip 时的等价回退（便于本地/精简镜像内验证）。
+      # 要点：① 全程用相对路径，避免把 Git-Bash 风格 /e/... 交给 Windows 原生 python；
+      #      ② 归档输出写到 $STAGE 之外（../payload.zip），否则会被遍历进自身造成嵌套。
+      ( cd "$STAGE" && python3 -c "import shutil; shutil.make_archive('../payload','zip','.')" ) \
+        && mv -f "$ROOT/payload.zip" "$DIST/${NAME}.zip"
+    else
+      log "错误：既无 zip 也无 python3，无法打包 web"
+      exit 1
+    fi
+    rm -rf "$STAGE"
+    ;;
+
+  # ----------------------------------------------------------
+  android)
+    if [ ! -d src-tauri/gen/android ]; then
+      log "初始化 Android 工程（tauri android init）"
+      ( cd src-tauri && $TAURI_CLI android init --ci )
+    fi
+    gen_icons
+    ( cd src-tauri && $TAURI_CLI android build --apk $PROFILE_ARGS $TAURI_ARGS )
+    collect "src-tauri/gen/android/app/build/outputs/apk" "*.apk" "${NAME}.apk"
+    ;;
+
+  # ----------------------------------------------------------
+  windows)
+    log "Rust 目标 x86_64-pc-windows-msvc + cargo-xwin 交叉"
+    ( command -v rustup >/dev/null 2>&1 && rustup target add x86_64-pc-windows-msvc ) || true
+    ( command -v cargo-xwin >/dev/null 2>&1 || cargo install --locked cargo-xwin ) || true
+    gen_icons
+    ( cd src-tauri && $TAURI_CLI build $PROFILE_ARGS \
+        --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis $TAURI_ARGS )
+    collect "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis" "*.exe" "${NAME}-setup.exe"
+    ;;
+
+  # ----------------------------------------------------------
+  *) log "未知 TARGET=$TARGET（macos/ios 需 Mac runner，本矩阵未启用）" ;;
+esac
+
+# ---- 2) 清单与 dotenv ----
+FILES="$(cd "$DIST" && ls -1 2>/dev/null | grep -v '^build.env$' | grep -v '^MANIFEST.json$' | tr '\n' ' ' || true)"
+COUNT="$(cd "$DIST" && ls -1 2>/dev/null | grep -v '^build.env$' | grep -v '^MANIFEST.json$' | wc -l | tr -d ' ' || true)"
+COUNT="${COUNT:-0}"
+
+printf '{\n  "product": "%s",\n  "target": "%s",\n  "arch": "%s",\n  "tier": "%s",\n  "formats": "%s",\n  "git_sha": "%s",\n  "files": [%s]\n}\n' \
+  "$PRODUCT" "$TARGET" "$ARCH" "$TIER" "$FORMATS" "${CI_COMMIT_SHA:-local}" \
+  "$(cd "$DIST" && ls -1 2>/dev/null | grep -v '^build.env$' | grep -v '^MANIFEST.json$' | sed 's/.*/"&"/' | paste -sd, -)" \
+  >"$DIST/MANIFEST.json"
+
+{
+  echo "BUILD_NAME=${NAME}"
+  echo "BUILD_ARTIFACT_COUNT=${COUNT}"
+  echo "BUILD_FILES=${FILES}"
+  echo "BUILD_TIER=${TIER}"
+  echo "BUILD_TARGET=${TARGET}"
+} >"$DIST/build.env"
+
+log "完成：${COUNT} 个产物 -> dist/  （${FILES:-无}）"
+[ "$COUNT" -gt 0 ] || { log "错误：未产出任何制品"; exit 1; }

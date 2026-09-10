@@ -1,0 +1,6 @@
+# Tauri 构建产物（体积大，不入库）
+/target/
+# 移动端工程骨架（tauri android init 生成）
+/gen/
+# 构建期从 manage_console.html 同步而来，唯一真源在仓库根，禁止入库
+/static/index.html

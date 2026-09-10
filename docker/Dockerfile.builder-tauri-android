@@ -1,0 +1,81 @@
+# ============================================================
+# ZZM builder —— Android（apk / aab）
+# ------------------------------------------------------------
+# JDK 17 + Android SDK(platform-34 / build-tools 34.0.0) + NDK r26d
+# 版本钉扎来源：Tauri 2 官方 mobile CI（见 PACKAGING-PLAN §3.2）
+#
+# 【说明】与 AstrologAsStar 的 builder-android 一致，本镜像不在构建期下载
+#   Android SDK —— 因为 SDK/NDK 体积巨大（>6GB），会显著膨胀 registry。
+#   P1 启用时改为：脚本在首次运行时下载到 runner 宿主的缓存卷，
+#   之后以 volume 挂载复用（见 build-builder-images.sh 注释）。
+#   若坚持完整内置，把下方注释块放开即可。
+# ============================================================
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN sed -i 's|archive.ubuntu.com|mirrors.ustc.edu.cn|g; \
+            s|security.ubuntu.com|mirrors.ustc.edu.cn|g' /etc/apt/sources.list
+
+# ---- Tauri 构建链路所需系统依赖 + JDK17 ----
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+        ca-certificates curl wget unzip zip git file xz-utils \
+        build-essential pkg-config \
+        libwebkit2gtk-4.1-dev libssl-dev \
+        openjdk-17-jdk-headless \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+
+# ---- Android SDK / NDK（版本钉扎）----
+ENV ANDROID_HOME=/opt/android-sdk \
+    ANDROID_SDK_ROOT=/opt/android-sdk \
+    NDK_HOME=/opt/android-sdk/ndk/26.1.10909125
+ENV PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH
+
+# 完整内置 SDK/NDK（体积大，约 6GB+；默认注释，按需放开）
+# RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
+#  && wget -q -O /tmp/cmdline.zip \
+#       "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" \
+#  && unzip -q /tmp/cmdline.zip -d "$ANDROID_HOME/cmdline-tools" \
+#  && mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest" \
+#  && rm -f /tmp/cmdline.zip \
+#  && yes | sdkmanager --licenses >/dev/null \
+#  && sdkmanager --install "platform-tools" "platforms;android-34" \
+#       "build-tools;34.0.0" "ndk;26.1.10909125" >/dev/null
+
+# ---- Rust + Android targets ----
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH \
+    RUSTUP_DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static \
+    RUSTUP_UPDATE_ROOT=https://mirrors.ustc.edu.cn/rust-static/rustup \
+    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path \
+    && mkdir -p "$CARGO_HOME" \
+    && printf '[source.crates-io]\nreplace-with = "ustc"\n\n[source.ustc]\nregistry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"\n\n[net]\ngit-fetch-with-cli = true\n' > "$CARGO_HOME/config.toml" \
+    && rustup target add \
+         aarch64-linux-android \
+         armv7-linux-androideabi \
+         i686-linux-android \
+         x86_64-linux-android
+
+# ---- Node.js（@tauri-apps/cli 需要）----
+ARG NODE_VER=v22.14.0
+RUN case "$(uname -m)" in \
+        x86_64) NARCH=x64 ;; aarch64) NARCH=arm64 ;; *) NARCH=x64 ;; \
+    esac \
+    && curl -fsSL -o /tmp/node.tar.xz \
+        "https://npmmirror.com/mirrors/node/${NODE_VER}/node-${NODE_VER}-linux-${NARCH}.tar.xz" \
+    && mkdir -p /usr/local/node \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local/node --strip-components=1 \
+    && ln -sf /usr/local/node/bin/node /usr/local/bin/node \
+    && ln -sf /usr/local/node/bin/npm  /usr/local/bin/npm \
+    && ln -sf /usr/local/node/bin/npx  /usr/local/bin/npx \
+    && rm -f /tmp/node.tar.xz
+
+# 2GB runner：强制单并发编译
+ENV CARGO_BUILD_JOBS=1
+
+WORKDIR /app

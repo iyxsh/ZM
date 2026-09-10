@@ -1,0 +1,2 @@
+# 构建期由 scripts/build-target.sh 从 manage_console.html 同步为 index.html
+# 本文件仅用于让 static/ 目录进入版本控制。

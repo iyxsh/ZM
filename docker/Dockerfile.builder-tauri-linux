@@ -1,0 +1,64 @@
+# ============================================================
+# ZZM builder —— Linux 桌面（AppImage / deb）
+# ------------------------------------------------------------
+# 推送到 ${BUILDER_REGISTRY}；由 scripts/build-builder-images.sh 调用。
+# 范式对标 AstrologAsStar docker/Dockerfile.builder-*。
+#
+# 用途：把「装依赖 + 装 Rust」固化进镜像，使 CI job 免去每次安装（P1 提速）。
+#      P0 阶段 runner 侧 Docker 尚未就绪，CI 直接使用基础镜像 + scripts/ci-setup.sh，
+#      本文件为 P1 就绪后切换使用。
+# ============================================================
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# ---- 国内镜像源 ----
+RUN sed -i 's|archive.ubuntu.com|mirrors.ustc.edu.cn|g; \
+            s|security.ubuntu.com|mirrors.ustc.edu.cn|g' /etc/apt/sources.list
+
+# ---- Tauri 2 (Linux) 构建依赖 ----
+#   libwebkit2gtk-4.1-dev : WebView（soup3 一代）
+#   libxdo-dev            : 剪贴板/输入模拟
+#   libayatana-appindicator3-dev : 托盘
+#   patchelf              : AppImage 打包必需
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+        ca-certificates curl wget file xz-utils \
+        build-essential pkg-config \
+        libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+        libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev \
+        patchelf \
+    && rm -rf /var/lib/apt/lists/*
+
+# ---- Rust 工具链（USTC 镜像 + crates 稀疏索引）----
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH \
+    RUSTUP_DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static \
+    RUSTUP_UPDATE_ROOT=https://mirrors.ustc.edu.cn/rust-static/rustup \
+    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path \
+    && mkdir -p "$CARGO_HOME" \
+    && printf '[source.crates-io]\nreplace-with = "ustc"\n\n[source.ustc]\nregistry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"\n\n[net]\ngit-fetch-with-cli = true\n' > "$CARGO_HOME/config.toml" \
+    && rustc --version && cargo --version
+
+# ---- Node.js（npmmirror；供 @tauri-apps/cli）----
+ARG NODE_VER=v22.14.0
+RUN case "$(uname -m)" in \
+        x86_64) NARCH=x64 ;; aarch64) NARCH=arm64 ;; *) NARCH=x64 ;; \
+    esac \
+    && curl -fsSL -o /tmp/node.tar.xz \
+        "https://npmmirror.com/mirrors/node/${NODE_VER}/node-${NODE_VER}-linux-${NARCH}.tar.xz" \
+    && mkdir -p /usr/local/node \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local/node --strip-components=1 \
+    && ln -sf /usr/local/node/bin/node /usr/local/bin/node \
+    && ln -sf /usr/local/node/bin/npm  /usr/local/bin/npm \
+    && ln -sf /usr/local/node/bin/npx  /usr/local/bin/npx \
+    && rm -f /tmp/node.tar.xz \
+    && node --version && npm --version
+
+# 容器内 AppImage 打包需绕开 FUSE
+ENV APPIMAGE_EXTRACT_AND_RUN=1 \
+    CARGO_BUILD_JOBS=1
+
+WORKDIR /app

@@ -1,0 +1,154 @@
+# ============================================================
+# ZZM 打包目标矩阵 —— 唯一配置源（Single Source of Truth）
+# ============================================================
+# 用法：改本文件 → 运行 `python scripts/gen-gitlab-ci.py` → 重新生成 `.gitlab-ci.yml`
+# 范式对标：姊妹项目 AstrologAsStar 的 scripts/gen-gitlab-ci.py（PLATFORMS/ENVS → CI）
+#
+# 【构建位置】本地 GitLab CE (gitlab.local) + 本地 docker runner —— 不在开发机构建。
+# 【产物命名】{product}-{target}-{arch}-{tier}.{ext}
+#             例：zmseal-linux-x86_64-prod.AppImage
+#                 zmseal-android-arm64-prod.apk
+#                 zmseal-web-any-prod.zip
+#
+# 【P0 说明】当前 runner 仅有 Linux docker executor，且开发机 Docker 守护进程未运行，
+#   故 P0 采用「基础镜像 + 运行时装依赖」策略（零本地镜像构建）。
+#   `docker/Dockerfile.builder-tauri-*` + `scripts/build-builder-images.sh` 已就绪，
+#   待有 Docker 环境时一次推送，即可把 CI 切到预构建 builder 镜像（提速，见 P1）。
+# ============================================================
+
+product: zmseal
+identifier: com.iyxsh.zmseal
+version: "1.0.0"
+
+# ------------------------------------------------------------
+# 构建目标矩阵（新增平台/格式只需在此加一行，重跑生成器即可）
+#   id         目标标识（产物名/包名/job 名后缀）
+#   os/arch    系统名与目标架构（进产物名与 MANIFEST）
+#   kind       desktop | mobile | web
+#   formats    产物格式列表（进 MANIFEST 与 release 资产）
+#   enabled    是否纳入本轮 CI 矩阵（false = 留位，便于后续一键启用）
+#   base       docker 基础镜像（runner 拉取）
+#   apt        运行时需 apt/apk 安装的系统依赖
+#   cross      交叉编译类型：""=原生 / "android"=NDK / "xwin"=cargo-xwin
+#   tauri_args 追加给 `tauri build` 的参数
+# ------------------------------------------------------------
+targets:
+  # ---- P0：可在现有 Linux docker runner 原生构建 ----
+  - id: linux
+    os: Linux
+    arch: x86_64
+    kind: desktop
+    formats: [appimage, deb]
+    enabled: true
+    base: ubuntu:22.04
+    pkg: apt
+    apt:
+      - libwebkit2gtk-4.1-dev
+      - libxdo-dev
+      - libssl-dev
+      - libayatana-appindicator3-dev
+      - librsvg2-dev
+      - libsoup-3.0-dev
+      - patchelf
+      - file
+      - wget
+      - curl
+      - build-essential
+      - pkg-config
+    cross: ""
+    tauri_args: ""
+
+  - id: web
+    os: Any
+    arch: any
+    kind: web
+    formats: [zip]
+    enabled: true
+    base: alpine:3.20
+    pkg: apk
+    apt: [zip, findutils]
+    cross: ""
+    tauri_args: ""
+
+  # ---- P1：手机 APP（Android 可在 Linux docker 原生构建）----
+  - id: android
+    os: Android
+    arch: arm64
+    kind: mobile
+    formats: [apk, aab]
+    enabled: false            # ← P1 启用
+    base: ubuntu:22.04
+    pkg: apt
+    apt:
+      - openjdk-17-jdk
+      - wget
+      - unzip
+      - file
+      - libwebkit2gtk-4.1-dev
+      - build-essential
+      - pkg-config
+    cross: android
+    tauri_args: "--target aarch64"   # 仅 arm64：省 4× 编译量/内存（手机 99% 为 arm64）
+
+  # ---- P2：Windows 桌面（cargo-xwin 交叉；MSI 需 Windows runner）----
+  - id: windows
+    os: Windows
+    arch: x86_64
+    kind: desktop
+    formats: [nsis]
+    enabled: false            # ← P2 启用
+    base: ubuntu:22.04
+    pkg: apt
+    apt: [nsis, lld, llvm, clang, file, wget, curl, build-essential, pkg-config]
+    cross: xwin
+    tauri_args: ""
+
+  # ---- P3：需 Mac runner（文档化排除，矩阵留位）----
+  - id: macos
+    os: macOS
+    arch: arm64
+    kind: desktop
+    formats: [dmg, app]
+    enabled: false            # ← 需 Mac
+    base: ubuntu:22.04
+    pkg: apt
+    apt: []
+    cross: ""
+    tauri_args: ""
+
+  - id: ios
+    os: iOS
+    arch: arm64
+    kind: mobile
+    formats: [ipa]
+    enabled: false            # ← 需 Mac + Xcode
+    base: ubuntu:22.04
+    pkg: apt
+    apt: []
+    cross: ""
+    tauri_args: ""
+
+# ------------------------------------------------------------
+# 构建档位矩阵（分支 → 档位，对标 AstrologAsStar 的 ENVS）
+# ------------------------------------------------------------
+tiers:
+  - key: dev
+    branch: develop
+    env: development
+    desc: 调试档 —— Rust debug profile + 保留前端 devtools，构建最快、体积最大
+  - key: test
+    branch: test
+    env: testing
+    desc: 测试档 —— 优化但保留调试符号
+  - key: prod
+    branch: master
+    env: production
+    desc: 生产档 —— Rust release + LTO + strip，体积最小
+    release: true
+
+# ------------------------------------------------------------
+# 产物命名规范
+# ------------------------------------------------------------
+artifact:
+  # {product}-{target}-{arch}-{tier}
+  pattern: "{product}-{target}-{arch}-{tier}"

@@ -1,0 +1,542 @@
+# ==========================================================================
+# 本文件由 scripts/gen-gitlab-ci.py 自动生成 —— 【禁止手工编辑】
+# 修改构建矩阵：改 config/targets.yml 后重跑 `python scripts/gen-gitlab-ci.py`
+# 生成时间：2026-09-10 16:44:27
+# ==========================================================================
+#
+# 阶段设计（对齐 AstrologAsStar 与 GitLab CE 惯例）
+#   prepare  准备与协作自动化
+#   build    构建：按 {目标 × 档位} 产出可分发的安装包
+#   verify   验证：制品完整性 + 双引擎一致性（质量门禁）
+#   deploy   部署：产物入 GitLab Generic Package Registry
+#   release  发布：tag → 创建 GitLab Release
+#
+# 构建矩阵（由 config/targets.yml 生成）
+#   平台目标：linux(Linux/x86_64)、web(Any/any)
+#   构建档位：dev←develop、test←test、prod←master（分支 → 档位）
+#   产物命名：zmseal-{target}-{arch}-{tier}.{ext}
+#
+# 已留位未启用（见 targets.yml 的 enabled:false）：android(待启用)、windows(待启用)、macos(待启用)、ios(待启用)
+# ==========================================================================
+
+stages:
+  - prepare
+  - build
+  - verify
+  - deploy
+  - release
+
+# 防止 push 与 merge_request 触发重复流水线（GitLab 官方推荐）
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    # 纯文档变更不触发整条矩阵（省掉无谓的构建）
+    - if: $CI_COMMIT_BRANCH
+      changes:
+        - "src-tauri/**/*"
+        - "manage_console.html"
+        - "seal_core.py"
+        - "templates.py"
+        - "seal_lib.py"
+        - "test_engine.js"
+        - "test_ui.js"
+        - "config/**/*"
+        - "scripts/**/*"
+        - "docker/**/*"
+        - ".gitlab-ci.yml"
+    - when: never
+
+variables:
+  # ---- 环境适配点（把本文件拿到其它 GitLab / runner 前必读）----
+  # BUILDER_REGISTRY：builder 工具链镜像基址（P1 起用；P0 用基础镜像，不依赖它）
+  BUILDER_REGISTRY: "$CI_REGISTRY_IMAGE"
+  # RUNNER_TAG：job 统一选用的 runner tag（本平台 = docker）
+  RUNNER_TAG: "docker"
+
+  # ---- 工具链版本（钉版，保证可复现）----
+  NODE_VER: "v22.14.0"
+  TAURI_CLI_VER: "2.11.4"
+  RUSTUP_DIST_SERVER: "https://mirrors.ustc.edu.cn/rust-static"
+  RUSTUP_UPDATE_ROOT: "https://mirrors.ustc.edu.cn/rust-static/rustup"
+  CARGO_REGISTRIES_CRATES_IO_PROTOCOL: "sparse"
+  NPM_REGISTRY: "https://registry.npmmirror.com"
+
+  # ---- 2GB runner 降内存（见 PACKAGING-PLAN §11 R1）----
+  CARGO_BUILD_JOBS: "1"
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+  # ---- 缓存目录（落盘于工程目录内，便于 GitLab cache 收集）----
+  CARGO_HOME: "$CI_PROJECT_DIR/.cache/cargo"
+  RUSTUP_HOME: "$CI_PROJECT_DIR/.cache/rustup"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.cache/npm"
+
+
+default:
+  # 统一 runner 选择：所有 job 的 tags 收敛于此单点（tags 支持变量展开）
+  tags:
+    - $RUNNER_TAG
+  interruptible: true
+
+# ---- 缓存：跨 job / 跨流水线复用 Rust 工具链与 cargo 依赖 ----
+# 说明：AstrologAsStar 用预构建 builder 镜像省去安装；ZZM P0 无本地 Docker 环境，
+#       故改用 GitLab cache 复用最重的两件：Rust 工具链(~/.rustup) 与 crate 缓存(~/.cargo)。
+.cache_rust: &cache_rust
+  key: "zzm-rust-$CI_COMMIT_REF_SLUG"
+  paths:
+    - .cache/cargo/
+    - .cache/rustup/
+  policy: pull-push
+
+# ============================================================
+# 构建作业模板：按 {目标 × 档位} 实例化
+# ------------------------------------------------------------
+# 目标相关逻辑全部下沉到 scripts/build-target.sh（按 $TARGET 分派），
+# 本模板只负责：选镜像 / 装环境 / 跑构建 / 收产物。
+# ============================================================
+.build_template:
+  stage: build
+  image: ${TARGET_IMAGE}
+  cache: *cache_rust
+  before_script:
+    - bash scripts/ci-setup.sh
+  script:
+    - bash scripts/build-target.sh
+  artifacts:
+    name: "$TARGET-${TIER}-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - dist/
+    reports:
+      dotenv: dist/build.env
+    expire_in: 1 week
+    when: always
+  allow_failure: false
+
+# ---- linux / dev ----
+build_dev_linux:
+  extends: .build_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    OS_NAME: "Linux"
+    KIND: "desktop"
+    FORMATS: "appimage,deb"
+    CROSS: ""
+    TAURI_ARGS: ""
+    TARGET_IMAGE: "ubuntu:22.04"
+    PKG: "apt"
+    APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
+    NEED_RUST: "yes"
+    NEED_NODE: "yes"
+    TIER: "dev"
+    TIER_ENV: "development"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+# ---- web / dev ----
+build_dev_web:
+  extends: .build_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    OS_NAME: "Any"
+    KIND: "web"
+    FORMATS: "zip"
+    CROSS: ""
+    TAURI_ARGS: ""
+    TARGET_IMAGE: "alpine:3.20"
+    PKG: "apk"
+    APT_PKGS: "zip findutils"
+    NEED_RUST: "no"
+    NEED_NODE: "no"
+    TIER: "dev"
+    TIER_ENV: "development"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+# ---- linux / test ----
+build_test_linux:
+  extends: .build_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    OS_NAME: "Linux"
+    KIND: "desktop"
+    FORMATS: "appimage,deb"
+    CROSS: ""
+    TAURI_ARGS: ""
+    TARGET_IMAGE: "ubuntu:22.04"
+    PKG: "apt"
+    APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
+    NEED_RUST: "yes"
+    NEED_NODE: "yes"
+    TIER: "test"
+    TIER_ENV: "testing"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
+# ---- web / test ----
+build_test_web:
+  extends: .build_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    OS_NAME: "Any"
+    KIND: "web"
+    FORMATS: "zip"
+    CROSS: ""
+    TAURI_ARGS: ""
+    TARGET_IMAGE: "alpine:3.20"
+    PKG: "apk"
+    APT_PKGS: "zip findutils"
+    NEED_RUST: "no"
+    NEED_NODE: "no"
+    TIER: "test"
+    TIER_ENV: "testing"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
+# ---- linux / prod ----
+build_prod_linux:
+  extends: .build_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    OS_NAME: "Linux"
+    KIND: "desktop"
+    FORMATS: "appimage,deb"
+    CROSS: ""
+    TAURI_ARGS: ""
+    TARGET_IMAGE: "ubuntu:22.04"
+    PKG: "apt"
+    APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
+    NEED_RUST: "yes"
+    NEED_NODE: "yes"
+    TIER: "prod"
+    TIER_ENV: "production"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+# ---- web / prod ----
+build_prod_web:
+  extends: .build_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    OS_NAME: "Any"
+    KIND: "web"
+    FORMATS: "zip"
+    CROSS: ""
+    TAURI_ARGS: ""
+    TARGET_IMAGE: "alpine:3.20"
+    PKG: "apk"
+    APT_PKGS: "zip findutils"
+    NEED_RUST: "no"
+    NEED_NODE: "no"
+    TIER: "prod"
+    TIER_ENV: "production"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+# ============================================================
+# 验证阶段：制品完整性检查（质量门禁，不允许静默失败）
+# ============================================================
+.verify_template:
+  stage: verify
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache bash file unzip python3 >/dev/null 2>&1 || true
+  script:
+    - bash scripts/verify-target.sh
+  allow_failure: false
+  needs: []
+
+verify_dev_linux:
+  extends: .verify_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    OS_NAME: "Linux"
+    FORMATS: "appimage,deb"
+    PRODUCT: "zmseal"
+    TIER: "dev"
+  needs:
+    - build_dev_linux
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+verify_dev_web:
+  extends: .verify_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    OS_NAME: "Any"
+    FORMATS: "zip"
+    PRODUCT: "zmseal"
+    TIER: "dev"
+  needs:
+    - build_dev_web
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+verify_test_linux:
+  extends: .verify_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    OS_NAME: "Linux"
+    FORMATS: "appimage,deb"
+    PRODUCT: "zmseal"
+    TIER: "test"
+  needs:
+    - build_test_linux
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
+verify_test_web:
+  extends: .verify_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    OS_NAME: "Any"
+    FORMATS: "zip"
+    PRODUCT: "zmseal"
+    TIER: "test"
+  needs:
+    - build_test_web
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
+verify_prod_linux:
+  extends: .verify_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    OS_NAME: "Linux"
+    FORMATS: "appimage,deb"
+    PRODUCT: "zmseal"
+    TIER: "prod"
+  needs:
+    - build_prod_linux
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+verify_prod_web:
+  extends: .verify_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    OS_NAME: "Any"
+    FORMATS: "zip"
+    PRODUCT: "zmseal"
+    TIER: "prod"
+  needs:
+    - build_prod_web
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+# ============================================================
+# 双引擎一致性门禁：Python seal_core ↔ HTML 内嵌 JS
+# ------------------------------------------------------------
+# 这是本项目正确性的根本保障（app 发布的是 JS 引擎，Python 是 oracle）。
+# 任何一侧改动导致分叉，这里必须红。
+# ============================================================
+.dual_engine_template:
+  stage: verify
+  image: node:22-alpine
+  before_script:
+    - apk add --no-cache python3 bash >/dev/null 2>&1 || true
+  script:
+    - |
+      set -e
+      echo ">>> 双引擎一致性检查 (tier=${TIER})"
+      echo "--- 1) JS 引擎自检 ---"
+      node test_engine.js
+      echo "--- 2) 控制台 UI 链路 ---"
+      node test_ui.js
+      echo "--- 3) Python↔JS 同 spec 渲染对拍 ---"
+      python3 scripts/dual_engine_check.py
+      echo "DUAL-ENGINE CONSISTENCY PASSED"
+  allow_failure: false
+  needs: []
+
+dual_engine_dev:
+  extends: .dual_engine_template
+  variables:
+    TIER: "dev"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+dual_engine_test:
+  extends: .dual_engine_template
+  variables:
+    TIER: "test"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
+dual_engine_prod:
+  extends: .dual_engine_template
+  variables:
+    TIER: "prod"
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+# ============================================================
+# 部署阶段：产物入 GitLab Generic Package Registry（持久化）
+# ------------------------------------------------------------
+# 注：GitLab 19.2 已知问题 —— deploy 阶段 job 带 environment 会导致校验失败，
+#     故本项目统一不在 deploy job 上使用 environment 关键字。
+# ============================================================
+.deploy_template:
+  stage: deploy
+  image: curlimages/curl:latest
+  before_script: []
+  script:
+    - sh scripts/deploy-target.sh
+  allow_failure: false
+
+deploy_to_dev_linux:
+  extends: .deploy_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    PRODUCT: "zmseal"
+    TIER: "dev"
+    TIER_ENV: "development"
+  needs:
+    - build_dev_linux
+    - verify_dev_linux
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+deploy_to_dev_web:
+  extends: .deploy_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    PRODUCT: "zmseal"
+    TIER: "dev"
+    TIER_ENV: "development"
+  needs:
+    - build_dev_web
+    - verify_dev_web
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+deploy_to_test_linux:
+  extends: .deploy_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    PRODUCT: "zmseal"
+    TIER: "test"
+    TIER_ENV: "testing"
+  needs:
+    - build_test_linux
+    - verify_test_linux
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
+deploy_to_test_web:
+  extends: .deploy_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    PRODUCT: "zmseal"
+    TIER: "test"
+    TIER_ENV: "testing"
+  needs:
+    - build_test_web
+    - verify_test_web
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
+deploy_to_prod_linux:
+  extends: .deploy_template
+  variables:
+    TARGET: "linux"
+    ARCH: "x86_64"
+    PRODUCT: "zmseal"
+    TIER: "prod"
+    TIER_ENV: "production"
+  needs:
+    - build_prod_linux
+    - verify_prod_linux
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+deploy_to_prod_web:
+  extends: .deploy_template
+  variables:
+    TARGET: "web"
+    ARCH: "any"
+    PRODUCT: "zmseal"
+    TIER: "prod"
+    TIER_ENV: "production"
+  needs:
+    - build_prod_web
+    - verify_prod_web
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+# ============================================================
+# 发布阶段：tag 触发 → 创建 GitLab Release
+# ------------------------------------------------------------
+# 产物已由 prod 档的 build/verify/deploy 作业在 tag 流水线中产出并入库
+# （见 tier_rules：release 档接受 $CI_COMMIT_TAG 触发）。
+# 本作业只负责打 Release 标记，资产通过项目 Packages 页面获取。
+# ============================================================
+release_prod:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  script:
+    - echo "创建 Release $CI_COMMIT_TAG"
+  release:
+    tag_name: "$CI_COMMIT_TAG"
+    name: "ZM 印章生成器 $CI_COMMIT_TAG"
+    description: "ZM 印章生成器 $CI_COMMIT_TAG —— 制品见项目 Packages（zmseal-linux / zmseal-web）。"
+  rules:
+    - if: $CI_COMMIT_TAG
