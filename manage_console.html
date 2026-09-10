@@ -353,7 +353,8 @@ function arcEven(text, rx, ry, cx, cy, span=150, center=0){
   const n=text.length;
   if(n===1){
     const th=center*Math.PI/180, x=cx+rx*Math.sin(th), y=cy-ry*Math.cos(th);
-    const nx=Math.sin(th)/rx, ny=-Math.cos(th)/ry, rot=Math.atan2(nx,ny)*180/Math.PI;
+    // 字符沿切线方向立着（与 n>1 分支一致）
+    const rot = ((th*180/Math.PI) % 360 + 360) % 360;
     return [[text[0],x,y,rot]];
   }
   const start=(center-span/2)*Math.PI/180, end=(center+span/2)*Math.PI/180, ns=Math.max(200,n*20);
@@ -366,7 +367,8 @@ function arcEven(text, rx, ry, cx, cy, span=150, center=0){
     const target=(i+0.5)/n*total;
     let idx=0; while(idx<ns-1 && cum[idx]<target) idx++;
     const th=ths[idx], x=cx+rx*Math.sin(th), y=cy-ry*Math.cos(th);
-    const nx=Math.sin(th)/rx, ny=-Math.cos(th)/ry, rot=Math.atan2(nx,ny)*180/Math.PI;
+    // 字符沿切线方向立着（rot = th_deg），外法线方向 atan2(nx,ny) 实为 180°-th，会让上半弧文字倒立
+    const rot = ((th*180/Math.PI) % 360 + 360) % 360;
     out.push([text[i],x,y,rot]);
   }
   return out;
@@ -494,30 +496,52 @@ function current_invoice(p){ const W=40,H=30,b=1.0,ink=p.ink||"#D23938",Ry_in=H/
   {text:p.company,r_ratio:0.585,font_size_mm:0.190*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
   {text:p.tax,r_ratio:0.400,font_size_mm:0.132*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"arial"}],rotation_deg:180}; }
 function current_private(p){ const name=p.name||"李范"; return {shape:"square",size_mm:20,border_mm:1.0,ink:p.ink||"#BC0F11",font:"kai",cells:[
-  {text:p.stamp||"印",x:0.32,y:0.50,size:0.54,rot:0,font:"kai"},
-  {text:name[0]||"",x:0.72,y:0.34,size:0.30,rot:0,font:"kai"},
-  {text:name[1]||"",x:0.72,y:0.66,size:0.30,rot:0,font:"kai"}],rotation_deg:180}; }
+  {text:p.stamp||"印",x:0.30,y:0.50,size:0.60,rot:0,font:"kai"},
+  {text:name[0]||"",x:0.72,y:0.25,size:0.42,rot:0,font:"kai"},
+  {text:name[1]||"",x:0.72,y:0.75,size:0.42,rot:0,font:"kai"}],rotation_deg:0}; }
 
 function official_round(p){
   const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?42:p.size_mm);
   const d=SLIB.normalizeSize("circle", size);
   const ink=p.ink||"#B01F24";
+  // 字符数自适应：公司名 > 12 字时缩 name_fs_mm + 加大 span_deg
+  let nameFs = d.name_fs_mm;
+  const nName = (p.company||"").length;
+  if(nName > 12) nameFs = +(nameFs * Math.min(1, 12/nName)).toFixed(2);
+  let spanDeg = 200;
+  if(nName <= 8) spanDeg = 180;
+  else if(nName <= 16) spanDeg = nName <= 12 ? 200 : 230;
+  else spanDeg = 250;
   const arcs=[
-    {text:p.company,r_ratio:0.74,font_size_mm:d.name_fs_mm,arc:"top",span_deg:200,center_deg:0,font:d.name_font}
+    {text:p.company,r_ratio:0.74,font_size_mm:nameFs,arc:"top",span_deg:spanDeg,center_deg:0,font:d.name_font}
   ];
   if(p.number) arcs.push({text:p.number,r_ratio:0.46,font_size_mm:d.code_fs_mm,arc:"bottom",span_deg:150,center_deg:180,font:d.code_font});
   return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:d.name_font,star:_star(d.star_d_mm),star_shift_mm:d.star_shift_mm,separators:[0.34,0.60],arcs};
 }
 function contract_round(p){
   const size=42, d=SLIB.normalizeSize("circle", size), ink=p.ink||"#B01F24";
+  let nameFs = d.name_fs_mm;
+  const nName = (p.company||"").length;
+  if(nName > 12) nameFs = +(nameFs * Math.min(1, 12/nName)).toFixed(2);
+  let spanDeg = 200;
+  if(nName <= 8) spanDeg = 180;
+  else if(nName <= 16) spanDeg = nName <= 12 ? 200 : 230;
+  else spanDeg = 250;
   return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:"song",
     star:_star(d.star_d_mm),star_shift_mm:d.star_shift_mm,separators:[0.34],
-    arcs:[{text:p.company,r_ratio:0.72,font_size_mm:d.name_fs_mm,arc:"top",span_deg:200,center_deg:0,font:"song"}],
-    straights:[{text:p.contract_bottom||"合同专用章",y_ratio:0.45,font_size_mm:d.name_fs_mm,font:"song"}]};
+    arcs:[{text:p.company,r_ratio:0.72,font_size_mm:nameFs,arc:"top",span_deg:spanDeg,center_deg:0,font:"song"}],
+    straights:[{text:p.contract_bottom||"合同专用章",y_ratio:0.45,font_size_mm:nameFs,font:"song"}]};
 }
 function finance_round(p){
   const size=38, d=SLIB.normalizeSize("circle", size), ink=p.ink||"#B01F24";
-  const arcs=[{text:p.company,r_ratio:0.72,font_size_mm:d.name_fs_mm,arc:"top",span_deg:200,center_deg:0,font:"kai"}];
+  let nameFs = d.name_fs_mm;
+  const nName = (p.company||"").length;
+  if(nName > 12) nameFs = +(nameFs * Math.min(1, 12/nName)).toFixed(2);
+  let spanDeg = 200;
+  if(nName <= 8) spanDeg = 180;
+  else if(nName <= 16) spanDeg = nName <= 12 ? 200 : 230;
+  else spanDeg = 250;
+  const arcs=[{text:p.company,r_ratio:0.72,font_size_mm:nameFs,arc:"top",span_deg:spanDeg,center_deg:0,font:"kai"}];
   if(p.number) arcs.push({text:p.number,r_ratio:0.46,font_size_mm:d.code_fs_mm,arc:"bottom",span_deg:150,center_deg:180,font:"arial"});
   return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:"kai",separators:[],arcs};   // 单环无星（国标财务章）
 }
@@ -557,7 +581,7 @@ function generic_round(p){
   arcs.push({text:p.company,r_ratio:sn?0.55:0.74,font_size_mm:parseFloat(p.fs_name||d.name_fs_mm),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"});
   if(p.number) arcs.push({text:p.number,r_ratio:sn?0.36:0.46,font_size_mm:parseFloat(p.fs_code||d.code_fs_mm),arc:sn?"bottom":"bottom",span_deg:150,center_deg:180,font:"arial"});
   const seps=sn?[0.32,0.50,0.66]:[0.34,0.60];
-  return {shape:"circle",size_mm:size,border_mm:border,ink:p.ink||"#B01F24",font:"song",star,star_shift_mm:0.5,separators:seps,arcs,note:d.hint};
+  return {shape:"circle",size_mm:size,border_mm:border,ink:p.ink||"#B01F24",font:"song",star,star_shift_mm:0.5,separators:seps,arcs,note:d.hint,rotation_deg:180};
 }
 function generic_square(p){
   const size = (p.size_mode==="自定义(mm)") ? parseFloat(p.size_custom||20) : parseFloat(String(p.size_mode).match(/[\d.]+/)[0]);
@@ -584,6 +608,7 @@ function generic_ellipse(p){
   out.arcs=arcs;
   if(p.tax) out.center_text={text:p.tax,font_size_mm:parseFloat(p.fs_code||d.code_fs_mm),font:d.code_font};
   out.note=d.hint;
+  out.rotation_deg=180;
   return out;
 }
 

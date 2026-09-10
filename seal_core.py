@@ -221,9 +221,9 @@ def arc_even(text, rx, ry, cx, cy, span_deg=150.0, center_deg=0.0):
         th = math.radians(center_deg)
         x = cx + rx * math.sin(th)
         y = cy - ry * math.cos(th)
-        nx = math.sin(th) / rx
-        ny = -math.cos(th) / ry
-        rot = math.degrees(math.atan2(nx, ny))
+        # 字符应沿切线方向立着：rot = th（弧度→度数）。
+        # 旧算法 atan2(nx, ny) 算的是外法线方向角(=180°-th)，导致 top 弧倒立、bottom 弧正向。
+        rot = (math.degrees(th) + 360) % 360
         return [(text[0], x, y, rot)]
     start = math.radians(center_deg - span_deg / 2)
     end = math.radians(center_deg + span_deg / 2)
@@ -240,9 +240,9 @@ def arc_even(text, rx, ry, cx, cy, span_deg=150.0, center_deg=0.0):
         th = ths[idx]
         x = cx + rx * math.sin(th)
         y = cy - ry * math.cos(th)
-        nx = math.sin(th) / rx
-        ny = -math.cos(th) / ry
-        rot = math.degrees(math.atan2(nx, ny))
+        # 字符沿圆周切线方向立着：rot = th_deg（外法线方向 atan2(nx,ny) 实为 180°-th,
+        # 会让顶部弧文字倒立；正确算法是用切线角 = th_deg，让上半字符正向立着、下半字符正向立着）
+        rot = math.degrees(th) % 360.0
         out.append((ch, x, y, rot))
     return out
 
