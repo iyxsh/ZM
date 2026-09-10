@@ -53,6 +53,115 @@ def _span_for(n):
     return 270
 
 
+def _code_geom(size_mm, border_mm, code_fs_mm, n_code, spacing_mm=2.0, gap_mm=1.0):
+    """按 DB11/T 918 §6.1.4 计算印章编码环的 (中心半径 mm, 弧段角度 deg)。
+
+    规范：编码字高 1.2mm、字中心距离 2mm、**字的下端与章面内边距离 1mm**、自左向右环刊。
+    → 字符中心半径 rc = (外半径 - 边宽) - gap - 字高/2（字"下端"朝外框，字顶朝圆心）。
+    → 弧段角度 = 弧长(n×字距) / rc（弧度→度）。
+    """
+    inner_r = size_mm / 2 - border_mm          # 章面内边半径
+    rc = max(1.0, inner_r - gap_mm - code_fs_mm / 2.0)
+    span = math.degrees(n_code * spacing_mm / rc)
+    return rc, span
+
+
+def _ring_radius_mm(size_mm, border_mm, fs_mm, gap_mm=0.75):
+    """文字"外沿"距章面内边 gap_mm 时的字符中心半径（DB11 §6.2.1：字边线内侧 0.5~1mm）。"""
+    inner_r = size_mm / 2 - border_mm
+    return max(1.0, inner_r - gap_mm - fs_mm / 2.0)
+
+
+def _fit_ring_text(n, base_fs_mm, span_deg, size_mm, border_mm, gap_mm=1.0, margin=0.94):
+    """求环排文字的**最大合规字高**与对应的字符中心半径比 r_ratio。
+
+    约束（互相耦合，需迭代）：
+      A. 字符外沿距章面内边 gap_mm（DB11/T 918 §6.2.1：字边线距内边 0.5~1mm）
+         → r_c = (size/2 - border) - gap - fs/2
+      B. 字高受 span_deg 弧长限制 → fs = min(base_fs, 弧长/n × margin)
+
+    返回 (font_size_mm, r_ratio)。字符"尽可能大"即取满足 A 的最大 fs。
+    """
+    inner_r = size_mm / 2.0 - border_mm
+    fs = float(base_fs_mm)
+    r_c = max(0.5, inner_r - gap_mm - fs / 2.0)
+    for _ in range(12):
+        arc = span_deg / 360.0 * 2.0 * math.pi * r_c
+        fs2 = min(float(base_fs_mm), arc / max(1, n) * margin)
+        r_c2 = max(0.5, inner_r - gap_mm - fs2 / 2.0)
+        if abs(fs2 - fs) < 0.004 and abs(r_c2 - r_c) < 0.004:
+            fs, r_c = fs2, r_c2
+            break
+        fs, r_c = fs2, r_c2
+    Rb = size_mm / 2.0 - border_mm / 2.0
+    return round(fs, 2), r_c / Rb
+
+
+def _square_cells(chars, deriv, font, ratio=None):
+    """方章字格布局：1 字居中 / 2 字竖排 / 3 字 2-1 / 4 字 2×2 / ≥5 字 2-2-1（5 字）。
+
+    返回 [{text,x,y,size,rot,font}]，坐标均为归一化 [0..1] 内框坐标。
+    """
+    chars = [c for c in (chars or "") if c.strip()]
+    n = len(chars)
+    if n == 0:
+        return []
+    r = float(ratio if ratio is not None else deriv.get("cell_size_ratio", 0.34))
+    cells = []
+
+    def add(i, x, y, size):
+        cells.append({"text": chars[i], "x": x, "y": y, "size": size, "rot": 0, "font": font})
+
+    if n == 1:
+        add(0, 0.5, 0.5, r * 1.9)
+    elif n == 2:
+        add(0, 0.5, 0.30, r * 0.95)
+        add(1, 0.5, 0.70, r * 0.95)
+    elif n == 3:
+        add(0, 0.32, 0.27, r * 0.92)
+        add(1, 0.68, 0.27, r * 0.92)
+        add(2, 0.50, 0.73, r * 0.92)
+    elif n == 4:
+        add(0, 0.30, 0.30, r)
+        add(1, 0.70, 0.30, r)
+        add(2, 0.30, 0.70, r)
+        add(3, 0.70, 0.70, r)
+    else:  # ≥5：2-2-1（财务专用章）
+        add(0, 0.32, 0.24, r * 0.78)
+        add(1, 0.68, 0.24, r * 0.78)
+        add(2, 0.32, 0.50, r * 0.78)
+        add(3, 0.68, 0.50, r * 0.78)
+        add(4, 0.50, 0.76, r * 0.78)
+    return cells
+
+
+def _code_arc(number, size_mm, border_mm, code_fs_mm, code_font, Rb_mm):
+    """生成印章备案编码弧（自左向右环刊 + 字顶朝圆心直立，贴外框内边 1mm）。"""
+    if not number:
+        return None
+    rc, span = _code_geom(size_mm, border_mm, code_fs_mm, len(number))
+    return {"text": number, "r_ratio": rc / Rb_mm, "font_size_mm": code_fs_mm,
+            "arc": "bottom", "span_deg": span, "center_deg": 180,
+            "direction": -1, "rot_offset": 180, "font": code_font}
+
+
+def _label_arc(label, Rb_mm, ref_fs_mm, r_ratio=0.55, font="song"):
+    """专用章名（合同专用章/财务专用章）底部内层弧排。
+
+    位于名称(外)与编码(最外)之间的内层，径向错开避免叠字；
+    自左向右、字直立（direction=-1 + rot_offset=180，与编码同约定）。
+    """
+    if not label:
+        return None
+    n = len(label)
+    span = 110 if n <= 5 else (120 if n == 6 else 130)
+    arc_mm = span / 360.0 * 2 * math.pi * (r_ratio * Rb_mm)
+    fs = round(min(ref_fs_mm * 1.10, arc_mm / max(1, n) * 0.94), 2)
+    return {"text": label, "r_ratio": r_ratio, "font_size_mm": fs, "arc": "bottom",
+            "span_deg": span, "center_deg": 180, "direction": -1, "rot_offset": 180,
+            "font": font}
+
+
 # 默认企业上下文（用于"当前样式"预设与示例；用户可任意覆盖）
 CONTEXT = {
     "company": "信阳市羊山新区易雅熙世科技有限公司",
@@ -201,20 +310,20 @@ def official_round(p):
     star_shift = deriv["star_shift_mm"]
     ink = p.get("ink", "#B01F24")
 
-    # 名称字符数自适应：按可用弧长收缩字高 + 动态弧段，避免长名重叠
+    # 名称环排：迭代求「最大合规字高 + 半径比」——字尽可能大且外沿距内边 1mm
     n_name = len(p.get("company", ""))
     span_deg = _span_for(n_name)
     Rb_mm = size / 2 - border_mm / 2
-    arc_mm = span_deg / 360.0 * 2 * math.pi * (0.74 * Rb_mm)
-    name_fs_mm = _fit_font(n_name, name_fs_mm, arc_mm)
+    name_fs_mm, r_name = _fit_ring_text(n_name, name_fs_mm, span_deg, size, border_mm,
+                                        gap_mm=1.0, margin=0.94)
 
     arcs = [
-        {"text": p["company"], "r_ratio": 0.74, "font_size_mm": name_fs_mm, "arc": "top",
+        {"text": p["company"], "r_ratio": r_name, "font_size_mm": name_fs_mm, "arc": "top",
          "span_deg": span_deg, "center_deg": 0, "font": name_font},
     ]
-    if p.get("number"):
-        arcs.append({"text": p["number"], "r_ratio": 0.46, "font_size_mm": code_fs_mm, "arc": "bottom",
-                     "span_deg": 150, "center_deg": 180, "font": code_font})
+    ca = _code_arc(p.get("number"), size, border_mm, code_fs_mm, code_font, Rb_mm)
+    if ca:
+        arcs.append(ca)
 
     return {
         "shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": ink, "font": name_font,
@@ -226,78 +335,87 @@ def official_round(p):
 
 
 def contract_round(p):
-    """合同专用章：⌀42，五角星⌀14朝下（上移0.5mm），单位名称环排+横排「合同专用章」。[3-伊春]
+    """合同专用章：⌀42，五角星（顶点朝上、上移0.5mm），单位名称上半弧 + 横排「合同专用章」+ 13位编码下弧。[3-伊春]
 
-    字符数自适应：公司名 > 12 字时缩 name_fs_mm 并加大 span_deg。
+    名称按「最大合规字高」迭代拟合；编码自左向右环刊、字顶朝圆心、贴外框内边 1mm。
     """
     size = 42.0
     _, _, deriv, _ = L.normalize_size("circle", size)
     border_mm = deriv["border_mm"]
     star_d_mm = deriv["star_d_mm"]
     star_shift = deriv["star_shift_mm"]
+    code_fs_mm = deriv["code_fs_mm"]
     name_fs_mm = deriv["name_fs_mm"]
+    ink = p.get("ink", "#B01F24")
     n_name = len(p.get("company", ""))
     span_deg = _span_for(n_name)
     Rb_mm = size / 2 - border_mm / 2
-    arc_mm = span_deg / 360.0 * 2 * math.pi * (0.72 * Rb_mm)
-    name_fs_mm = _fit_font(n_name, name_fs_mm, arc_mm)
-    ink = p.get("ink", "#B01F24")
+    name_fs_mm, r_name = _fit_ring_text(n_name, name_fs_mm, span_deg, size, border_mm,
+                                        gap_mm=1.0, margin=0.94)
+    arcs = [
+        {"text": p["company"], "r_ratio": r_name, "font_size_mm": name_fs_mm, "arc": "top",
+         "span_deg": span_deg, "center_deg": 0, "font": "song"},
+    ]
+    # 专用章名：底部内层弧排（自左向右、字直立），与名称/编码径向错开
+    lab = p.get("contract_bottom", "合同专用章")
+    la = _label_arc(lab, Rb_mm, name_fs_mm)
+    if la:
+        arcs.append(la)
+    ca = _code_arc(p.get("number"), size, border_mm, code_fs_mm, deriv["code_font"], Rb_mm)
+    if ca:
+        arcs.append(ca)
     return {
         "shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": ink, "font": "song",
         "star": _star(star_d_mm, "up"), "star_shift_mm": star_shift,
         # 国标实物图：无内部细环
         "separators": [],
-        "arcs": [
-            {"text": p["company"], "r_ratio": 0.72, "font_size_mm": name_fs_mm, "arc": "top",
-             "span_deg": span_deg, "center_deg": 0, "font": "song"},
-        ],
-        "straights": [
-            {"text": p.get("contract_bottom", "合同专用章"), "y_ratio": 0.45,
-             "font_size_mm": name_fs_mm, "font": "song"},
-        ],
+        "arcs": arcs,
     }
 
 
 def finance_round(p):
-    """财务专用章（圆·国标）：⌀38，**不带星**（中间空），楷体，单位名称环排 + 13位编码下弧。[3-横峰/万年]
-
-    字符数自适应：公司名 > 12 字时缩 name_fs_mm 并加大 span_deg。
+    """财务专用章（圆·国标）：⌀38，**中央刊五角星**，楷体，名称环排 + 横排「财务专用章」+ 13位编码下弧。
+    [3]横峰/万年/新邵公告：⌀38，边宽1mm，中间五角星，五角星上方环排企业名称，下方"财务专用章"，下弧排编码。
     """
     size = 38.0
     _, _, deriv, _ = L.normalize_size("circle", size)
     border_mm = deriv["border_mm"]
+    star_d_mm = deriv["star_d_mm"]
+    star_shift = deriv["star_shift_mm"]
     code_fs_mm = deriv["code_fs_mm"]
     name_fs_mm = deriv["name_fs_mm"]
     n_name = len(p.get("company", ""))
     span_deg = _span_for(n_name)
     Rb_mm = size / 2 - border_mm / 2
-    arc_mm = span_deg / 360.0 * 2 * math.pi * (0.72 * Rb_mm)
-    name_fs_mm = _fit_font(n_name, name_fs_mm, arc_mm)
+    name_fs_mm, r_name = _fit_ring_text(n_name, name_fs_mm, span_deg, size, border_mm,
+                                        gap_mm=1.0, margin=0.94)
     ink = p.get("ink", "#B01F24")
     arcs = [
-        {"text": p["company"], "r_ratio": 0.72, "font_size_mm": name_fs_mm, "arc": "top",
+        {"text": p["company"], "r_ratio": r_name, "font_size_mm": name_fs_mm, "arc": "top",
          "span_deg": span_deg, "center_deg": 0, "font": "kai"},          # 楷体
     ]
-    if p.get("number"):
-        arcs.append({"text": p["number"], "r_ratio": 0.46, "font_size_mm": code_fs_mm, "arc": "bottom",
-                     "span_deg": 150, "center_deg": 180, "font": "arial"})
+    # 专用章名：底部内层弧排（楷体，自左向右、字直立）
+    lab = p.get("finance_bottom", "财务专用章")
+    la = _label_arc(lab, Rb_mm, name_fs_mm, font="kai")
+    if la:
+        arcs.append(la)
+    ca = _code_arc(p.get("number"), size, border_mm, code_fs_mm, deriv["code_font"], Rb_mm)
+    if ca:
+        arcs.append(ca)
     return {
         "shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": ink, "font": "kai",
-        # 不带五角星；单环（中间空，符合国标财务章）
+        # 中央五角星（顶点朝上）+ 单层外框、无内部细环
+        "star": _star(star_d_mm, "up"), "star_shift_mm": star_shift,
         "separators": [],
         "arcs": arcs,
     }
 
 
 def finance_square(p):
-    """财务专用章（方·国标）：方25²，四字网格（财务专用章）。[3-伊春/湾里]"""
+    """财务专用章（方·国标）：方25²（可选20），字格随字数自适配——4 字 2×2、5 字 2-2-1（财务/专用/章）。[3-伊春/湾里]"""
     size, _, deriv, _ = _resolve_size(p, "square")
     chars = p.get("finance_bottom", "财务专用章")
-    cells = []
-    pos = [(0.30, 0.30), (0.70, 0.30), (0.30, 0.70), (0.70, 0.70)]
-    for i, ch in enumerate(chars[:4]):
-        x, y = pos[i]
-        cells.append({"text": ch, "x": x, "y": y, "size": deriv["cell_size_ratio"], "rot": 0, "font": deriv["font"]})
+    cells = _square_cells(chars, deriv, deriv["font"])
     return {
         "shape": "square", "size_mm": size, "border_mm": deriv["border_mm"],
         "ink": p.get("ink", "#B01F24"), "font": deriv["font"],
@@ -306,54 +424,67 @@ def finance_square(p):
 
 
 def invoice_ellipse(p):
-    """发票专用章：椭圆40×30，外侧防伪双线，18位税号居中(Arial) + 单位名称上半弧(仿宋) + 横排「发票专用章」。[2]"""
+    """发票专用章：椭圆40×30，单层外框（无内部圈线），18位税号居中(Arial) + 单位名称上半弧(仿宋) + 横排「发票专用章」。[2]"""
     size, size_h, deriv, _ = _resolve_size(p, "ellipse")
     border_mm = deriv["border_mm"]
     code_fs_mm = deriv["code_fs_mm"]
     name_fs_mm = deriv["name_fs_mm"]
     spec_name_fs_mm = deriv["spec_name_fs_mm"]
     ink = p.get("ink", "#C0392B")
-    # 名称按弧长自适应：发票章底部留「发票专用章」横排，名称弧段封顶 ~230°
+    # 名称按椭圆弧长自适应：发票章底部留「发票专用章」横排，名称弧段封顶 ~235°
     n_name = len(p.get("company", ""))
-    if n_name <= 8:    span_deg = 185
-    elif n_name <= 12: span_deg = 200
-    elif n_name <= 16: span_deg = 215
-    else:              span_deg = 230
-    rx_mm = 0.78 * (size / 2 - border_mm / 2)
-    ry_mm = 0.78 * (size_h / 2 - border_mm / 2)
+    if n_name <= 8:    span_deg = 190
+    elif n_name <= 12: span_deg = 205
+    elif n_name <= 16: span_deg = 220
+    else:              span_deg = 235
+    rx_mm = 0.80 * (size / 2 - border_mm / 2)
+    ry_mm = 0.80 * (size_h / 2 - border_mm / 2)
     arc_mm = span_deg / 360.0 * _perim_ellipse(rx_mm, ry_mm)
     name_fs_mm = _fit_font(n_name, name_fs_mm, arc_mm)
     return {
         "shape": "ellipse", "size_mm": size, "size_mm_h": size_h, "border_mm": border_mm, "ink": ink,
         "font": deriv["name_font"],
-        # 外侧防伪细环：形成"防伪双线"（实物图外层细线 + 内层粗框）
-        "outer_extra_rings": [0.90],
-        # 18位税号居中（Arial 1.8mm）
+        # 实物图风格：单层外框，取消内部椭圆圈线
+        "separators": [],
+        # 18位税号居中（Arial）
         "center_text": {"text": p.get("tax", ""), "font_size_mm": code_fs_mm, "font": deriv["code_font"]},
         # 公司名仅上半弧（留底部放「发票专用章」横排）
         "arcs": [
-            {"text": p["company"], "r_ratio": 0.78, "font_size_mm": name_fs_mm, "arc": "top",
+            {"text": p["company"], "r_ratio": 0.80, "font_size_mm": name_fs_mm, "arc": "top",
              "span_deg": span_deg, "center_deg": 0, "font": deriv["name_font"]},
         ],
         "straights": [
-            {"text": p.get("invoice_bottom", "发票专用章"), "y_ratio": 0.68,
+            {"text": p.get("invoice_bottom", "发票专用章"), "y_ratio": 0.62,
              "font_size_mm": spec_name_fs_mm, "font": deriv["name_font"]},
         ],
     }
 
 
 def legal_private(p):
-    """法定代表人名章：方20²，**楷体**，姓名+印/之印，自右向左竖排。[1]国发〔1999〕25号"""
+    """法定代表人名章：方20²（可选25），**楷体**，「印」居左中 + 姓名右列（右上/右下）。
+
+    与「当前样式」法人章同构（用户指定），但**不带"之"字**：[1]国发〔1999〕25号。
+    2 字姓名 → 印(左中) + 姓(右上) + 名(右下)；3 字及以上 → 2×2 四格（自右向左竖排）。
+    """
     size, _, deriv, _ = _resolve_size(p, "square")
     name = p.get("name", "李范")
-    full = (name + "印") if len(name) >= 3 else (name + "之印")
-    full = full[:4]
-    pos = [(0.72, 0.30), (0.72, 0.70), (0.30, 0.30), (0.30, 0.70)]
-    cells = [{"text": ch, "x": x, "y": y, "size": deriv["cell_size_ratio"], "rot": 0, "font": deriv["font"]}
-             for (x, y), ch in zip(pos, full)]
+    stamp = p.get("stamp", "印") or "印"
+    font = deriv["font"]
+    cells = []
+    if len(name) <= 2:
+        cells.append({"text": stamp, "x": 0.30, "y": 0.50, "size": 0.60, "rot": 0, "font": font})
+        if len(name) >= 1:
+            cells.append({"text": name[0], "x": 0.72, "y": 0.25, "size": 0.42, "rot": 0, "font": font})
+        if len(name) >= 2:
+            cells.append({"text": name[1], "x": 0.72, "y": 0.75, "size": 0.42, "rot": 0, "font": font})
+    else:
+        full = (name + stamp)[:4]
+        pos = [(0.72, 0.30), (0.72, 0.70), (0.30, 0.30), (0.30, 0.70)]
+        for (x, y), ch in zip(pos, full):
+            cells.append({"text": ch, "x": x, "y": y, "size": deriv["cell_size_ratio"], "rot": 0, "font": font})
     return {
         "shape": "square", "size_mm": size, "border_mm": deriv["border_mm"],
-        "ink": p.get("ink", "#B01F24"), "font": deriv["font"],
+        "ink": p.get("ink", "#B01F24"), "font": font,
         "cells": cells,
     }
 
@@ -439,8 +570,8 @@ def generic_ellipse(p):
     spec_name = p.get("spec_name", "")
     out = {"shape": "ellipse", "size_mm": size, "size_mm_h": size_h, "border_mm": border_mm,
            "ink": ink, "font": deriv["name_font"],
-           # 实物图风格：无内部细环 + 外侧防伪双线
-           "separators": [], "outer_extra_rings": [0.90], "rotation_deg": 180}
+           # 实物图风格：单层外框，无内部圈线
+           "separators": [], "rotation_deg": 180}
     arcs = []
     n_name = len(p.get("company", ""))
     rx_mm = size / 2 - border_mm / 2
@@ -530,7 +661,7 @@ TEMPLATES = {
     # ---- 国标模板 ----
     "official_round": dict(
         title="单位公章（国标）", category="国标模板", build=official_round,
-        desc="圆⌀45/42/40mm 3 档可选，名称上半弧 + 13位1.2mm Arial 编码下弧 + 五角星（顶点朝上、上移0.5mm）；单层外框、无内部细环。",
+        desc="圆⌀45/42/40mm 3 档可选，名称上半弧（字高按弧长最大化）+ 13位1.2mm Arial 编码下弧（自左向右、直立）+ 五角星（顶点朝上、上移0.5mm）；单层外框、无内部细环。",
         standard="[1]国发〔1999〕25号 §6.2.1：[3]GA 241 / DB11T 918",
         params=[
             {"name": "size_mm", "label": "直径(mm)", "kind": "choice",
@@ -545,17 +676,19 @@ TEMPLATES = {
         ]),
     "contract_round": dict(
         title="合同专用章（国标）", category="国标模板", build=contract_round,
-        desc="圆⌀42，五角星顶点朝上（无内部细环），单位名称上半弧 + 横排「合同专用章」。",
+        desc="圆⌀42，五角星顶点朝上（无内部细环），单位名称上半弧 + 横排「合同专用章」+ 13位编码下弧。",
         standard="[3]伊春/横峰公告 + [1]国发〔1999〕25号",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
+            {"name": "number",  "label": "13位备案编码", "kind": "text", "default": CONTEXT["number"],
+             "pattern": r"^\d{13}$", "optional": True},
             {"name": "contract_bottom", "label": "专用章名", "kind": "text", "default": "合同专用章"},
             {"name": "ink", "label": "印泥色", "kind": "text", "default": "#B01F24"},
         ]),
     "finance_round": dict(
         title="财务专用章（圆·国标）", category="国标模板", build=finance_round,
-        desc="圆⌀38，楷体，**不带五角星**（中间空），270°单位名称环排 + 13位1.2mm Arial 编码下弧。",
-        standard="[3]横峰/万年公告：⌀38/楷体/无星",
+        desc="圆⌀38，楷体，中央五角星（顶点朝上），单位名称上半弧 + 横排「财务专用章」+ 13位编码下弧。",
+        standard="[3]横峰/万年/新邵公告：⌀38/楷体/中央五角星/下弧编码",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "number",  "label": "13位备案编码", "kind": "text", "default": CONTEXT["number"],
@@ -566,19 +699,19 @@ TEMPLATES = {
         ]),
     "finance_square": dict(
         title="财务专用章（方·国标）", category="国标模板", build=finance_square,
-        desc="方25²（也可选 20mm），四字网格(财务专用章)。",
+        desc="方25²（也可选 20mm），字格自适应：4 字 2×2、5 字 2-2-1（财务/专用/章）。",
         standard="[3]伊春/湾里公告：方形25×25",
         params=[
             {"name": "size_mm", "label": "边长(mm)", "kind": "choice",
              "choices": _std_choices("square"), "default": 25.0,
              "help": "国标方章：25mm（财务）/ 20mm（法人），custom 可自填 16~35mm"},
             {"name": "size_mm_custom", "label": "自定义边长(mm)", "kind": "float", "default": 25.0, "optional": True},
-            {"name": "finance_bottom", "label": "专用章名(≤4字)", "kind": "text", "default": "财务专用章"},
+            {"name": "finance_bottom", "label": "专用章名(≤5字)", "kind": "text", "default": "财务专用章"},
             {"name": "ink", "label": "印泥色", "kind": "text", "default": "#B01F24"},
         ]),
     "invoice_ellipse": dict(
         title="发票专用章（国标）", category="国标模板", build=invoice_ellipse,
-        desc="椭圆40×30，外侧防伪双线（细环+粗框），18位税号居中(Arial 1.8mm) + 单位名称上半弧(仿宋 4.2mm) + 横排「发票专用章」(4.6mm)。",
+        desc="椭圆40×30，单层外框（无内部圈线），18位税号居中(Arial 1.8mm) + 单位名称上半弧(仿宋 4.2mm) + 横排「发票专用章」(4.6mm)。",
         standard="[2]国家税务总局公告2011年第7号",
         params=[
             {"name": "size_mm", "label": "长轴(mm)", "kind": "choice",
@@ -597,7 +730,7 @@ TEMPLATES = {
         ]),
     "legal_private": dict(
         title="法定代表人名章（国标）", category="国标模板", build=legal_private,
-        desc="方20²（也可选 25mm），**楷体**，姓名+印/之印，自右向左竖排。",
+        desc="方20²（也可选 25mm），**楷体**，与当前样式同构：**「印」居左中 + 姓名右列**，不带「之」字。",
         standard="[1]国发〔1999〕25号",
         params=[
             {"name": "size_mm", "label": "边长(mm)", "kind": "choice",
@@ -605,6 +738,7 @@ TEMPLATES = {
              "help": "国标方章：20mm（法人）/ 25mm（财务），custom 自填 16~35mm"},
             {"name": "size_mm_custom", "label": "自定义边长", "kind": "float", "default": 20.0, "optional": True},
             {"name": "name", "label": "姓名(2~3字)", "kind": "text", "default": CONTEXT["name"]},
+            {"name": "stamp", "label": "主字", "kind": "text", "default": "印"},
             {"name": "ink", "label": "印泥色", "kind": "text", "default": "#B01F24"},
         ]),
 
@@ -648,7 +782,7 @@ TEMPLATES = {
         ]),
     "generic_ellipse": dict(
         title="通用椭圆章（自由配置）", category="通用", build=generic_ellipse,
-        desc="椭圆 40×30 国标 / 自定义；外侧防伪双线；可加税号 + 专用章名。",
+        desc="椭圆 40×30 国标 / 自定义；单层外框（无内部圈线）；可加税号 + 专用章名。",
         standard="自由模板：所有参数可调",
         params=[
             {"name": "size_mm", "label": "长轴(mm)", "kind": "choice",

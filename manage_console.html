@@ -349,15 +349,14 @@ function ellipseRingFull(text, Rx, Ry, cx, cy, head=1, tail=1, seam=180){
   return out;
 }
 
-function arcEven(text, rx, ry, cx, cy, span=150, center=0){
-  const n=text.length;
+function arcEven(text, rx, ry, cx, cy, span=150, center=0, direction=1, rotOffset=0){
+  const n=text.length, d=(direction>=0)?1:-1;
   if(n===1){
     const th=center*Math.PI/180, x=cx+rx*Math.sin(th), y=cy-ry*Math.cos(th);
-    // 字符沿切线方向立着（与 n>1 分支一致）
-    const rot = ((th*180/Math.PI) % 360 + 360) % 360;
+    const rot=(((th*180/Math.PI)+rotOffset)%360+360)%360;
     return [[text[0],x,y,rot]];
   }
-  const start=(center-span/2)*Math.PI/180, end=(center+span/2)*Math.PI/180, ns=Math.max(200,n*20);
+  const start=(center-d*span/2)*Math.PI/180, end=(center+d*span/2)*Math.PI/180, ns=Math.max(200,n*20);
   const ths=[]; for(let i=0;i<ns;i++) ths.push(start+(end-start)*i/(ns-1));
   const ds=[], cum=[0];
   for(let i=0;i<ns;i++){ const dx=rx*Math.cos(ths[i]), dy=ry*Math.sin(ths[i]); ds.push(Math.hypot(dx,dy)); }
@@ -367,8 +366,9 @@ function arcEven(text, rx, ry, cx, cy, span=150, center=0){
     const target=(i+0.5)/n*total;
     let idx=0; while(idx<ns-1 && cum[idx]<target) idx++;
     const th=ths[idx], x=cx+rx*Math.sin(th), y=cy-ry*Math.cos(th);
-    // 字符沿切线方向立着（rot = th_deg），外法线方向 atan2(nx,ny) 实为 180°-th，会让上半弧文字倒立
-    const rot = ((th*180/Math.PI) % 360 + 360) % 360;
+    // 字符沿切线方向立着：rot = th_deg + rotOffset
+    // （上半弧 rotOffset=0 → 字直立；下半弧 rotOffset=180 → 字"顶朝圆心"直立可读）
+    const rot=(((th*180/Math.PI)+rotOffset)%360+360)%360;
     out.push([text[i],x,y,rot]);
   }
   return out;
@@ -406,7 +406,7 @@ function buildSVG(spec, title){
     for(const a of (spec.arcs||[])){
       const r=a.r_ratio*Rb, fs=a.font_size_mm*PPM, ft=a.font||spec.font||"song";
       const placed = (a.arc==="full")? ringCharsFull(a.text,r,cx,cy,a.head_space||1,a.tail_space||1,a.seam_deg||180)
-                                     : arcEven(a.text,r,r,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180));
+                                     : arcEven(a.text,r,r,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180), a.direction||1, a.rot_offset||0);
       for(const [ch,x,y,rot] of placed){ if(ch===null) continue; e.push(txt(x,y,ch,fs,rot,ft)); }
     }
     for(const s of (spec.straights||[])){
@@ -436,7 +436,7 @@ function buildSVG(spec, title){
     for(const a of (spec.arcs||[])){
       const ry=a.r_ratio*Ry_in, rx=ry*asp, fs=a.font_size_mm*PPM, ft=a.font||spec.font||"song";
       const placed = (a.arc==="full")? ellipseRingFull(a.text,rx,ry,cx,cy,a.head_space||1,a.tail_space||1,a.seam_deg||180)
-                                     : arcEven(a.text,rx,ry,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180));
+                                     : arcEven(a.text,rx,ry,cx,cy,a.span_deg||150, a.center_deg||(a.arc==="top"?0:180), a.direction||1, a.rot_offset||0);
       for(const [ch,x,y,rot] of placed){ if(ch===null) continue; e.push(txt(x,y,ch,fs,rot,ft)); }
     }
     for(const s of (spec.straights||[])){
@@ -491,6 +491,52 @@ const _star = (d, ori)=>({diameter_mm:d, orientation:ori||"down"});
 function _perimEllipse(rx, ry){ const a=Math.max(rx,ry), b=Math.min(rx,ry); if(b<=0) return 0; const h=Math.pow((a-b)/(a+b),2); return Math.PI*(a+b)*(1+3*h/(10+Math.sqrt(4-3*h))); }
 function _fitFont(n, baseFs, arcMm){ n=Math.max(1,n); return +(Math.min(baseFs, arcMm/n*0.92)).toFixed(2); }
 function _spanFor(n){ return n<=8?180 : n<=12?210 : n<=16?240 : 270; }
+// 环排文字最大合规字高 + 对应 r_ratio（迭代求解，与 Python templates._fit_ring_text 同步）
+function _fitRingText(n, baseFs, spanDeg, sizeMm, borderMm, gapMm=1.0, margin=0.94){
+  const innerR=sizeMm/2-borderMm, Rb=sizeMm/2-borderMm/2;
+  let fs=+baseFs, rc=Math.max(0.5, innerR-gapMm-fs/2);
+  for(let i=0;i<12;i++){
+    const arc=spanDeg/360*2*Math.PI*rc;
+    const fs2=Math.min(+baseFs, arc/Math.max(1,n)*margin);
+    const rc2=Math.max(0.5, innerR-gapMm-fs2/2);
+    if(Math.abs(fs2-fs)<0.004 && Math.abs(rc2-rc)<0.004){ fs=fs2; rc=rc2; break; }
+    fs=fs2; rc=rc2;
+  }
+  return [+fs.toFixed(2), rc/Rb];
+}
+// 编码环几何：字下端距章面内边 gap、字距 spacing → (中心半径 mm, 弧段角度)
+function _codeGeom(sizeMm, borderMm, codeFsMm, nCode, spacingMm=2.0, gapMm=1.0){
+  const innerR=sizeMm/2-borderMm;
+  const rc=Math.max(1.0, innerR-gapMm-codeFsMm/2);
+  return [rc, nCode*spacingMm/rc*180/Math.PI];
+}
+function _codeArc(number, sizeMm, borderMm, codeFsMm, codeFont, RbMm){
+  if(!number) return null;
+  const g=_codeGeom(sizeMm, borderMm, codeFsMm, number.length);
+  return {text:number, r_ratio:g[0]/RbMm, font_size_mm:codeFsMm, arc:"bottom",
+          span_deg:g[1], center_deg:180, direction:-1, rot_offset:180, font:codeFont};
+}
+function _labelArc(label, RbMm, refFs, rRatio=0.55, font="song"){
+  if(!label) return null;
+  const n=label.length, span=(n<=5)?110:(n===6?120:130);
+  const arcMm=span/360*2*Math.PI*(rRatio*RbMm);
+  const fs=+(Math.min(refFs*1.10, arcMm/Math.max(1,n)*0.94)).toFixed(2);
+  return {text:label, r_ratio:rRatio, font_size_mm:fs, arc:"bottom",
+          span_deg:span, center_deg:180, direction:-1, rot_offset:180, font};
+}
+// 方章字格布局（与 Python templates._square_cells 同步）
+function _squareCells(chars, deriv, font, ratio){
+  const cs=(chars||"").split("").filter(c=>c.trim()), n=cs.length;
+  if(!n) return [];
+  const r=+((ratio!==undefined&&ratio!==null)?ratio:(deriv.cell_size_ratio||0.34)), out=[];
+  const add=(i,x,y,s)=>out.push({text:cs[i],x,y,size:s,rot:0,font});
+  if(n===1) add(0,0.5,0.5,r*1.9);
+  else if(n===2){ add(0,0.5,0.30,r*0.95); add(1,0.5,0.70,r*0.95); }
+  else if(n===3){ add(0,0.32,0.27,r*0.92); add(1,0.68,0.27,r*0.92); add(2,0.50,0.73,r*0.92); }
+  else if(n===4){ add(0,0.30,0.30,r); add(1,0.70,0.30,r); add(2,0.30,0.70,r); add(3,0.70,0.70,r); }
+  else { add(0,0.32,0.24,r*0.78); add(1,0.68,0.24,r*0.78); add(2,0.32,0.50,r*0.78); add(3,0.68,0.50,r*0.78); add(4,0.50,0.76,r*0.78); }
+  return out;
+}
 
 function current_official(p){ const s=42,b=1.2,ink=p.ink||"#A93233",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"song",star:_star(2*0.295*Rb),separators:[0.355,0.600],arcs:[
   {text:p.company,r_ratio:0.750,font_size_mm:0.170*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
@@ -514,40 +560,47 @@ function official_round(p){
   const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?42:p.size_mm);
   const d=SLIB.normalizeSize("circle", size);
   const ink=p.ink||"#B01F24";
-  // 名称按弧长自适应：长名收缩字高 + 动态弧段（与 Python 同步）
+  // 名称环排：迭代求「最大合规字高 + 半径比」（与 Python 同步）
   const nName=(p.company||"").length, spanDeg=_spanFor(nName);
   const RbMm=size/2 - d.border_mm/2;
-  const nameFs=_fitFont(nName, d.name_fs_mm, spanDeg/360*2*Math.PI*(0.74*RbMm));
+  const fit=_fitRingText(nName, d.name_fs_mm, spanDeg, size, d.border_mm, 1.0, 0.94);
   const arcs=[
-    {text:p.company,r_ratio:0.74,font_size_mm:nameFs,arc:"top",span_deg:spanDeg,center_deg:0,font:d.name_font}
+    {text:p.company,r_ratio:fit[1],font_size_mm:fit[0],arc:"top",span_deg:spanDeg,center_deg:0,font:d.name_font}
   ];
-  if(p.number) arcs.push({text:p.number,r_ratio:0.46,font_size_mm:d.code_fs_mm,arc:"bottom",span_deg:150,center_deg:180,font:d.code_font});
+  const ca=_codeArc(p.number, size, d.border_mm, d.code_fs_mm, d.code_font, RbMm);
+  if(ca) arcs.push(ca);
   return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:d.name_font,star:_star(d.star_d_mm,"up"),star_shift_mm:d.star_shift_mm,separators:[],arcs};
 }
 function contract_round(p){
   const size=42, d=SLIB.normalizeSize("circle", size), ink=p.ink||"#B01F24";
   const nName=(p.company||"").length, spanDeg=_spanFor(nName);
   const RbMm=size/2 - d.border_mm/2;
-  const nameFs=_fitFont(nName, d.name_fs_mm, spanDeg/360*2*Math.PI*(0.72*RbMm));
+  const fit=_fitRingText(nName, d.name_fs_mm, spanDeg, size, d.border_mm, 1.0, 0.94);
+  const arcs=[{text:p.company,r_ratio:fit[1],font_size_mm:fit[0],arc:"top",span_deg:spanDeg,center_deg:0,font:"song"}];
+  const la=_labelArc(p.contract_bottom||"合同专用章", RbMm, fit[0]);
+  if(la) arcs.push(la);
+  const ca=_codeArc(p.number, size, d.border_mm, d.code_fs_mm, d.code_font, RbMm);
+  if(ca) arcs.push(ca);
   return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:"song",
-    star:_star(d.star_d_mm,"up"),star_shift_mm:d.star_shift_mm,separators:[],
-    arcs:[{text:p.company,r_ratio:0.72,font_size_mm:nameFs,arc:"top",span_deg:spanDeg,center_deg:0,font:"song"}],
-    straights:[{text:p.contract_bottom||"合同专用章",y_ratio:0.45,font_size_mm:nameFs,font:"song"}]};
+    star:_star(d.star_d_mm,"up"),star_shift_mm:d.star_shift_mm,separators:[],arcs};
 }
 function finance_round(p){
   const size=38, d=SLIB.normalizeSize("circle", size), ink=p.ink||"#B01F24";
   const nName=(p.company||"").length, spanDeg=_spanFor(nName);
   const RbMm=size/2 - d.border_mm/2;
-  const nameFs=_fitFont(nName, d.name_fs_mm, spanDeg/360*2*Math.PI*(0.72*RbMm));
-  const arcs=[{text:p.company,r_ratio:0.72,font_size_mm:nameFs,arc:"top",span_deg:spanDeg,center_deg:0,font:"kai"}];
-  if(p.number) arcs.push({text:p.number,r_ratio:0.46,font_size_mm:d.code_fs_mm,arc:"bottom",span_deg:150,center_deg:180,font:"arial"});
-  return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:"kai",separators:[],arcs};   // 单环无星（国标财务章）
+  const fit=_fitRingText(nName, d.name_fs_mm, spanDeg, size, d.border_mm, 1.0, 0.94);
+  const arcs=[{text:p.company,r_ratio:fit[1],font_size_mm:fit[0],arc:"top",span_deg:spanDeg,center_deg:0,font:"kai"}];
+  const la=_labelArc(p.finance_bottom||"财务专用章", RbMm, fit[0], 0.55, "kai");
+  if(la) arcs.push(la);
+  const ca=_codeArc(p.number, size, d.border_mm, d.code_fs_mm, d.code_font, RbMm);
+  if(ca) arcs.push(ca);
+  return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:"kai",
+    star:_star(d.star_d_mm,"up"),star_shift_mm:d.star_shift_mm,separators:[],arcs};
 }
 function finance_square(p){
   const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?25:p.size_mm);
   const d=SLIB.normalizeSize("square", size);
-  const chars=p.finance_bottom||"财务专用章", cells=[], pos=[[0.30,0.30],[0.70,0.30],[0.30,0.70],[0.70,0.70]];
-  for(let i=0;i<Math.min(4,chars.length);i++) cells.push({text:chars[i],x:pos[i][0],y:pos[i][1],size:d.cell_size_ratio,rot:0,font:d.font});
+  const cells=_squareCells(p.finance_bottom||"财务专用章", d, d.font);
   return {shape:"square",size_mm:size,border_mm:d.border_mm,ink:p.ink||"#B01F24",font:d.font,cells};
 }
 function invoice_ellipse(p){
@@ -555,23 +608,29 @@ function invoice_ellipse(p){
   const sizeH=parseFloat(p.size_mm_h===undefined||String(p.size_mm_h)==="custom"?30:p.size_mm_h);
   const d=SLIB.normalizeSize("ellipse", size, sizeH);
   const ink=p.ink||"#C0392B";
-  // 名称按椭圆弧长自适应（底部留「发票专用章」横排，弧段封顶 230°）
+  // 名称按椭圆弧长自适应（底部留「发票专用章」横排，弧段封顶 235°）
   const nName=(p.company||"").length;
-  const spanDeg = nName<=8?185 : nName<=12?200 : nName<=16?215 : 230;
-  const rxMm=0.78*(size/2 - d.border_mm/2), ryMm=0.78*(sizeH/2 - d.border_mm/2);
+  const spanDeg = nName<=8?190 : nName<=12?205 : nName<=16?220 : 235;
+  const rxMm=0.80*(size/2 - d.border_mm/2), ryMm=0.80*(sizeH/2 - d.border_mm/2);
   const nameFs=_fitFont(nName, d.name_fs_mm, spanDeg/360*_perimEllipse(rxMm, ryMm));
   return {shape:"ellipse",size_mm:size,size_mm_h:sizeH,border_mm:d.border_mm,ink,font:d.name_font,
-    outer_extra_rings:[0.90],
+    separators:[],
     center_text:{text:p.tax||"",font_size_mm:d.code_fs_mm,font:d.code_font},
-    arcs:[{text:p.company,r_ratio:0.78,font_size_mm:nameFs,arc:"top",span_deg:spanDeg,center_deg:0,font:d.name_font}],
-    straights:[{text:p.invoice_bottom||"发票专用章",y_ratio:0.68,font_size_mm:d.spec_name_fs_mm,font:d.name_font}]};
+    arcs:[{text:p.company,r_ratio:0.80,font_size_mm:nameFs,arc:"top",span_deg:spanDeg,center_deg:0,font:d.name_font}],
+    straights:[{text:p.invoice_bottom||"发票专用章",y_ratio:0.62,font_size_mm:d.spec_name_fs_mm,font:d.name_font}]};
 }
 function legal_private(p){
   const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?20:p.size_mm);
   const d=SLIB.normalizeSize("square", size);
-  let name=p.name||"李范"; const full=(name.length>=3)?(name+"印"):(name+"之印"); const s=full.slice(0,4);
-  const pos=[[0.72,0.30],[0.72,0.70],[0.30,0.30],[0.30,0.70]], cells=[];
-  for(let i=0;i<s.length;i++) cells.push({text:s[i],x:pos[i][0],y:pos[i][1],size:d.cell_size_ratio,rot:0,font:d.font});
+  const name=p.name||"李范", stamp=p.stamp||"印", cells=[];
+  if(name.length<=2){
+    cells.push({text:stamp,x:0.30,y:0.50,size:0.60,rot:0,font:d.font});
+    if(name.length>=1) cells.push({text:name[0],x:0.72,y:0.25,size:0.42,rot:0,font:d.font});
+    if(name.length>=2) cells.push({text:name[1],x:0.72,y:0.75,size:0.42,rot:0,font:d.font});
+  } else {
+    const full=(name+stamp).slice(0,4), pos=[[0.72,0.30],[0.72,0.70],[0.30,0.30],[0.30,0.70]];
+    for(let i=0;i<full.length;i++) cells.push({text:full[i],x:pos[i][0],y:pos[i][1],size:d.cell_size_ratio,rot:0,font:d.font});
+  }
   return {shape:"square",size_mm:size,border_mm:d.border_mm,ink:p.ink||"#B01F24",font:d.font,cells};
 }
 function generic_round(p){
@@ -613,7 +672,7 @@ function generic_ellipse(p){
   const d=SLIB.normalizeSize("ellipse", size, sizeH);
   const border=parseFloat(p.border_mm||d.border_mm);
   const ink=p.ink||"#C0392B";
-  const out={shape:"ellipse",size_mm:size,size_mm_h:sizeH,border_mm:border,ink,font:d.name_font,separators:[],outer_extra_rings:[0.90]};
+  const out={shape:"ellipse",size_mm:size,size_mm_h:sizeH,border_mm:border,ink,font:d.name_font,separators:[]};
   const arcs=[], nName=(p.company||"").length, rxMm=size/2-border/2, ryMm=sizeH/2-border/2;
   if(p.spec_name){
     const specFs=_fitFont(p.spec_name.length+2, parseFloat(p.fs_spec||d.spec_name_fs_mm), _perimEllipse(0.85*rxMm,0.85*ryMm));
@@ -639,18 +698,40 @@ const TEMPLATES = {
     params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"tax",label:"18位税号",kind:"text",default:CONTEXT.tax,pattern:"^[0-9A-Z]{18}$"},{name:"invoice_bottom",label:"专用章名",kind:"text",default:"发票专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#D23938"}]},
   current_private:{title:"法定代表人名章（当前样式）",category:"当前样式",build:current_private,desc:"复刻原项目私章：方20²，印主字+姓名款识(L形)。",standard:"保留模板：原 extract_seals.py 外观",
     params:[{name:"name",label:"姓名",kind:"text",default:CONTEXT.name},{name:"stamp",label:"主字",kind:"text",default:"印"},{name:"ink",label:"印泥色",kind:"text",default:"#BC0F11"}]},
-  official_round:{title:"单位公章（国标）",category:"国标模板",build:official_round,desc:"圆⌀42，五角星（顶点朝上），单位名称上半弧+13位备案编码下弧；单层外框、无内部细环。",standard:"[1]国发〔1999〕25号；[3]多地采购公告",
-    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$",optional:true},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
-  contract_round:{title:"合同专用章（国标）",category:"国标模板",build:contract_round,desc:"圆⌀42，五角星（顶点朝上、无内部细环），单位名称上半弧+横排'合同专用章'。",standard:"[3]伊春公告：五角星下横排'合同专用章'",
-    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"contract_bottom",label:"专用章名",kind:"text",default:"合同专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
-  finance_round:{title:"财务专用章（圆·国标）",category:"国标模板",build:finance_round,desc:"圆⌀38，楷体，不带五角星（中间空），单位名称上半弧+13位编码下弧。",standard:"[3]横峰/万年公告：圆形⌀38/⌀36",
-    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$",optional:true},{name:"finance_bottom",label:"专用章名",kind:"text",default:"财务专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
-  finance_square:{title:"财务专用章（方·国标）",category:"国标模板",build:finance_square,desc:"方25²，四字网格(财务专用章)。",standard:"[3]伊春/湾里公告：方形25×25",
-    params:[{name:"finance_bottom",label:"专用章名(≤4字)",kind:"text",default:"财务专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
-  invoice_ellipse:{title:"发票专用章（国标）",category:"国标模板",build:invoice_ellipse,desc:"椭圆40×30，外侧防伪双线，税号居中(Arial)+单位名称上半弧+横排'发票专用章'。",standard:"[2]国家税务总局公告2011年第7号",
+  official_round:{title:"单位公章（国标）",category:"国标模板",build:official_round,desc:"圆⌀45/42/40mm 3 档可选，名称上半弧（字高按弧长最大化）+13位编码下弧（自左向右、直立）+五角星（顶点朝上、上移0.5mm）；单层外框、无内部细环。",standard:"[1]国发〔1999〕25号；[3]GA 241 / DB11T 918",
+    params:[
+      {name:"size_mm",label:"直径(mm)",kind:"choice",choices:[[45.0,"⌀45（省部级及以上）"],[42.0,"⌀42（企业常用）"],[40.0,"⌀40（县处级）"],["custom","自定义(mm)"]],default:42.0},
+      {name:"size_mm_custom",label:"自定义直径(mm)",kind:"float",default:42.0,optional:true,showWhen:"size_mm==custom",hint:"⚠ 自定义尺寸：边宽/星径/字高已按比例调整，可能不符合备案规范"},
+      {name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},
+      {name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$",optional:true},
+      {name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
+  contract_round:{title:"合同专用章（国标）",category:"国标模板",build:contract_round,desc:"圆⌀42，五角星（顶点朝上、无内部细环），单位名称上半弧 + 底部内层弧排「合同专用章」+ 13位编码下弧。",standard:"[3]伊春/横峰公告 + [1]国发〔1999〕25号",
+    params:[
+      {name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},
+      {name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$",optional:true},
+      {name:"contract_bottom",label:"专用章名",kind:"text",default:"合同专用章"},
+      {name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
+  finance_round:{title:"财务专用章（圆·国标）",category:"国标模板",build:finance_round,desc:"圆⌀38，楷体，中央五角星（顶点朝上），单位名称上半弧 + 底部内层弧排「财务专用章」+ 13位编码下弧。",standard:"[3]横峰/万年/新邵公告：⌀38/楷体/中央五角星/下弧编码",
+    params:[
+      {name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},
+      {name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$",optional:true},
+      {name:"finance_bottom",label:"专用章名",kind:"text",default:"财务专用章"},
+      {name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
+  finance_square:{title:"财务专用章（方·国标）",category:"国标模板",build:finance_square,desc:"方25²（也可选 20mm），字格自适应：4 字 2×2、5 字 2-2-1（财务/专用/章）。",standard:"[3]伊春/湾里公告：方形25×25",
+    params:[
+      {name:"size_mm",label:"边长(mm)",kind:"choice",choices:[[25.0,"25mm（财务方章）"],[20.0,"20mm（法人名章）"],["custom","自定义(mm)"]],default:25.0},
+      {name:"size_mm_custom",label:"自定义边长(mm)",kind:"float",default:25.0,optional:true,showWhen:"size_mm==custom",hint:"⚠ 自定义尺寸：字格比例已按比例调整，可能不符合备案规范"},
+      {name:"finance_bottom",label:"专用章名(≤5字)",kind:"text",default:"财务专用章"},
+      {name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
+  invoice_ellipse:{title:"发票专用章（国标）",category:"国标模板",build:invoice_ellipse,desc:"椭圆40×30，单层外框（无内部圈线），税号居中(Arial)+单位名称上半弧+横排'发票专用章'。",standard:"[2]国家税务总局公告2011年第7号",
     params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"tax",label:"18位税号",kind:"text",default:CONTEXT.tax,pattern:"^[0-9A-Z]{18}$"},{name:"invoice_bottom",label:"专用章名",kind:"text",default:"发票专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#C0392B"}]},
-  legal_private:{title:"法定代表人名章（国标）",category:"国标模板",build:legal_private,desc:"方20²，楷体，姓名+印/之印，自右向左竖排。",standard:"[1]国发〔1999〕25号",
-    params:[{name:"name",label:"姓名(2~3字)",kind:"text",default:CONTEXT.name},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
+  legal_private:{title:"法定代表人名章（国标）",category:"国标模板",build:legal_private,desc:"方20²（也可选 25mm），楷体，与当前样式同构：'印'居左中 + 姓名右列，不带'之'字。",standard:"[1]国发〔1999〕25号",
+    params:[
+      {name:"size_mm",label:"边长(mm)",kind:"choice",choices:[[20.0,"20mm（法人名章）"],[25.0,"25mm（财务方章）"],["custom","自定义(mm)"]],default:20.0},
+      {name:"size_mm_custom",label:"自定义边长(mm)",kind:"float",default:20.0,optional:true,showWhen:"size_mm==custom",hint:"⚠ 自定义尺寸：字格比例已按比例调整，可能不符合备案规范"},
+      {name:"name",label:"姓名(2~3字)",kind:"text",default:CONTEXT.name},
+      {name:"stamp",label:"主字",kind:"text",default:"印"},
+      {name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
   generic_round:{title:"通用圆形章（自由配置）",category:"通用",build:generic_round,desc:"国标档直径(⌀45/⌀42/⌀40)或自定义直径 + 单层外框(无内部细环) + 五角星(顶点朝上) + 专用章名(可选)/单位名/编码。",standard:"自由模板",
     params:[
       {name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},
@@ -670,7 +751,7 @@ const TEMPLATES = {
       {name:"size_custom",label:"自定义边长(mm)",kind:"float",default:20.0,optional:true,showWhen:"size_mode==自定义(mm)",hint:"⚠ 自定义尺寸：字径已按比例自动调整，可能不符合备案规范"},
       {name:"border_mm",label:"边框(mm)",kind:"float",default:1.0},
       {name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
-  generic_ellipse:{title:"通用椭圆章（自由配置）",category:"通用",build:generic_ellipse,desc:"国标档(40×30)或自定义长轴/短轴 + 外侧防伪双线 + 专用章名(可选)/单位名/税号(可选)。",standard:"自由模板",
+  generic_ellipse:{title:"通用椭圆章（自由配置）",category:"通用",build:generic_ellipse,desc:"国标档(40×30)或自定义长轴/短轴 + 单层外框(无内部圈线) + 专用章名(可选)/单位名/税号(可选)。",standard:"自由模板",
     params:[
       {name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},
       {name:"size_mode",label:"尺寸档",kind:"choice",choices:["40×30（发票章）","自定义(mm)"],default:"40×30（发票章）"},
@@ -786,7 +867,7 @@ if (typeof document !== "undefined") {
         lab.innerHTML = `${ps.label} <span class="hint">(${ps.name}${ps.optional?" · 可选":""})</span>`;
         field.appendChild(lab);
         let inp;
-        if(ps.kind==="choice"){ inp=document.createElement("select"); for(const c of ps.choices){const o=document.createElement("option");o.value=c;o.textContent=c;inp.appendChild(o);} }
+        if(ps.kind==="choice"){ inp=document.createElement("select"); for(const c of ps.choices){const isPair=Array.isArray(c); const o=document.createElement("option");o.value=isPair?c[0]:c;o.textContent=isPair?c[1]:c;inp.appendChild(o);} }
         else if(ps.kind==="bool"){ inp=document.createElement("select"); for(const [v,txt] of [["true","是"],["false","否"]]){const o=document.createElement("option");o.value=v;o.textContent=txt;inp.appendChild(o);} }
         else { inp=document.createElement("input"); inp.type = (ps.kind==="float"||ps.kind==="int")?"number":"text"; }
         inp.dataset.name = ps.name;

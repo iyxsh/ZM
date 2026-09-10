@@ -18,7 +18,10 @@ spec 结构（均由 templates.py 解析生成，引擎不做业务假设）：
   "arcs": [                    # 弧形文字环(自外向内排列)
      {"text": str, "r_ratio": float, "font_size_mm": float,
       "arc": "full"|"top"|"bottom", "head_space": int, "tail_space": int,
-      "seam_deg": float, "font": str},
+      "seam_deg": float, "font": str,
+      "span_deg": float, "center_deg": float,
+      "direction": 1|-1,        # 局部弧排布方向: 1=自左向右(默认), -1=反向(使 char[0] 落在左侧)
+      "rot_offset": float},     # 字符额外旋转(度): 180 使下半弧字符"顶朝圆心"直立可读
   ],
   "straights": [               # 水平横排文字(以 cx 居中)
      {"text": str, "y_ratio": float, "font_size_mm": float, "font": str},
@@ -214,20 +217,25 @@ def ellipse_ring_full(text, Rx, Ry, cx, cy, head_space=1, tail_space=1, seam_deg
     return out
 
 
-def arc_even(text, rx, ry, cx, cy, span_deg=150.0, center_deg=0.0):
-    """椭圆/圆弧上按弧长均布 text（top/bottom 局部弧段用）。圆=rx==ry。"""
+def arc_even(text, rx, ry, cx, cy, span_deg=150.0, center_deg=0.0, direction=1, rot_offset=0.0):
+    """椭圆/圆弧上按弧长均布 text（top/bottom 局部弧段用）。圆=rx==ry。
+
+    direction=+1（默认）：沿弧从 center-span/2 到 center+span/2 依次布字（上半弧 → 自左向右）。
+    direction=-1：反向布字，使 char[0] 落在左侧（下半弧编码"自左向右环刊"需要）。
+    rot_offset：字符额外旋转；下半弧用 180 让字符"顶朝圆心"直立可读
+    （对应 DB11/T 918 "字的下端与章面内边的距离为 1mm"）。
+    """
     import numpy as np
     n = len(text)
+    d = 1.0 if direction >= 0 else -1.0
     if n == 1:
         th = math.radians(center_deg)
         x = cx + rx * math.sin(th)
         y = cy - ry * math.cos(th)
-        # 字符应沿切线方向立着：rot = th（弧度→度数）。
-        # 旧算法 atan2(nx, ny) 算的是外法线方向角(=180°-th)，导致 top 弧倒立、bottom 弧正向。
-        rot = (math.degrees(th) + 360) % 360
+        rot = (math.degrees(th) + rot_offset) % 360.0
         return [(text[0], x, y, rot)]
-    start = math.radians(center_deg - span_deg / 2)
-    end = math.radians(center_deg + span_deg / 2)
+    start = math.radians(center_deg - d * span_deg / 2)
+    end = math.radians(center_deg + d * span_deg / 2)
     ns = max(200, n * 20)
     ths = np.linspace(start, end, ns)
     ds = np.sqrt((rx * np.cos(ths)) ** 2 + (ry * np.sin(ths)) ** 2)
@@ -241,9 +249,7 @@ def arc_even(text, rx, ry, cx, cy, span_deg=150.0, center_deg=0.0):
         th = ths[idx]
         x = cx + rx * math.sin(th)
         y = cy - ry * math.cos(th)
-        # 字符沿圆周切线方向立着：rot = th_deg（外法线方向 atan2(nx,ny) 实为 180°-th,
-        # 会让顶部弧文字倒立；正确算法是用切线角 = th_deg，让上半字符正向立着、下半字符正向立着）
-        rot = math.degrees(th) % 360.0
+        rot = (math.degrees(th) + rot_offset) % 360.0
         out.append((ch, x, y, rot))
     return out
 
@@ -354,7 +360,7 @@ def build_svg(spec, title="印章"):
             else:
                 span = a.get("span_deg", 150.0)
                 cdeg = a.get("center_deg", 0.0 if a["arc"] == "top" else 180.0)
-                placed = arc_even(a["text"], r, r, cx, cy, span, cdeg)
+                placed = arc_even(a["text"], r, r, cx, cy, span, cdeg, a.get("direction", 1), a.get("rot_offset", 0.0))
             for ch, x, y, rot in placed:
                 if ch is None:
                     continue
@@ -407,7 +413,7 @@ def build_svg(spec, title="印章"):
             else:
                 span = a.get("span_deg", 150.0)
                 cdeg = a.get("center_deg", 0.0 if a["arc"] == "top" else 180.0)
-                placed = arc_even(a["text"], rx, ry, cx, cy, span, cdeg)
+                placed = arc_even(a["text"], rx, ry, cx, cy, span, cdeg, a.get("direction", 1), a.get("rot_offset", 0.0))
             for ch, x, y, rot in placed:
                 if ch is None:
                     continue
@@ -520,7 +526,7 @@ def build_png(spec):
             else:
                 span = a.get("span_deg", 150.0)
                 cdeg = a.get("center_deg", 0.0 if a["arc"] == "top" else 180.0)
-                placed = arc_even(a["text"], r, r, cx, cy, span, cdeg)
+                placed = arc_even(a["text"], r, r, cx, cy, span, cdeg, a.get("direction", 1), a.get("rot_offset", 0.0))
             for ch, x, y, rot in placed:
                 if ch is None:
                     continue
@@ -565,7 +571,7 @@ def build_png(spec):
             else:
                 span = a.get("span_deg", 150.0)
                 cdeg = a.get("center_deg", 0.0 if a["arc"] == "top" else 180.0)
-                placed = arc_even(a["text"], rx, ry, cx, cy, span, cdeg)
+                placed = arc_even(a["text"], rx, ry, cx, cy, span, cdeg, a.get("direction", 1), a.get("rot_offset", 0.0))
             for ch, x, y, rot in placed:
                 if ch is None:
                     continue
