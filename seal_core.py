@@ -247,14 +247,17 @@ def arc_even(text, rx, ry, cx, cy, span_deg=150.0, center_deg=0.0):
     return out
 
 
-def star_pts(cx, cy, Rout, orientation="down"):
-    """标准五角星 10 顶点。orientation='down' 顶点朝下(国标公章), 'up' 朝上。"""
+def star_pts(cx, cy, Rout, orientation="down", offset_y=0.0):
+    """标准五角星 10 顶点。orientation='down' 顶点朝下(国标公章), 'up' 朝上。
+    offset_y>0 时星整体向上偏移 offset_y 像素（国标 ⌀42/45/40 星上移 0.5mm）。
+    """
     base = math.pi / 2 + (0 if orientation == "up" else math.pi)
     pts = []
+    cy_eff = cy - offset_y
     for i in range(10):
         ang = base - i * math.pi / 5
         rad = Rout if i % 2 == 0 else Rout * 0.382
-        pts.append((cx + rad * math.cos(ang), cy - rad * math.sin(ang)))
+        pts.append((cx + rad * math.cos(ang), cy_eff - rad * math.sin(ang)))
     return pts
 
 
@@ -364,7 +367,7 @@ def build_svg(spec, title="印章"):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "down"))) + " Z"
+            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "down"), (spec.get("star_shift_mm") or 0) * PPM)) + " Z"
             e.append(f'<path d="{d}" fill="{ink}"/>')
 
     elif spec["shape"] == "ellipse":
@@ -410,7 +413,7 @@ def build_svg(spec, title="印章"):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "down"))) + " Z"
+            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "down"), (spec.get("star_shift_mm") or 0) * PPM)) + " Z"
             e.append(f'<path d="{d}" fill="{ink}"/>')
 
     else:  # square
@@ -430,8 +433,41 @@ def build_svg(spec, title="印章"):
                      f'dominant-baseline="central" '
                      f'transform="rotate({f.format(c.get("rot", 0.0))} {f.format(x)} {f.format(y)})">{c["text"]}</text>')
 
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{g["W"]}" height="{g["H"]}" '
-            f'viewBox="0 0 {g["W"]} {g["H"]}">\n' + "\n".join(e) + "\n</svg>")
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{g["W"]}" height="{g["H"]}" '
+           f'viewBox="0 0 {g["W"]} {g["H"]}">\n' + "\n".join(e) + "\n</svg>")
+    return _apply_svg_rotation(svg, spec.get("rotation_deg", 0), cx, cy)
+
+
+def _apply_svg_rotation(svg_str, deg, cx, cy):
+    """把 SVG 内容整体包裹 <g transform="rotate(deg cx cy)">；deg=0 时原样返回。
+
+    背景 <rect fill="white"> 留在 <g> 外保持静止，否则旋转会露黑底。
+    """
+    if not deg:
+        return svg_str
+    inner_open = f'<g transform="rotate({deg} {cx} {cy})">'
+    import re as _re
+    bg_match = _re.search(r'<rect x="0" y="0" width="[^"]*" height="[^"]*" fill="white"/>', svg_str)
+    body = svg_str
+    if bg_match:
+        bg = bg_match.group(0)
+        body = body.replace(bg, "", 1)            # 移除原背景
+        body = _re.sub(r'(<svg[^>]*>)', r'\1\n' + bg + '\n' + inner_open, body, count=1)
+    else:
+        body = _re.sub(r'(<svg[^>]*>)', r'\1\n' + inner_open, body, count=1)
+    body = body.replace('</svg>', '</g>\n</svg>', 1)
+    return body
+
+
+def _apply_png_rotation(im, deg):
+    """PIL 图整体旋转 deg°，保持原画布尺寸，背景填白。"""
+    if not deg:
+        return im
+    W, H = im.size
+    rotated = im.rotate(-deg, resample=Image.BICUBIC, expand=True)
+    out = Image.new("RGBA", (W, H), (255, 255, 255, 255))
+    out.alpha_composite(rotated, ((W - rotated.width) // 2, (H - rotated.height) // 2))
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -481,7 +517,7 @@ def build_png(spec):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "down")), fill=ink)
+            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "down"), (spec.get("star_shift_mm") or 0) * PPM), fill=ink)
 
     elif spec["shape"] == "ellipse":
         Rx_in, Ry_in = g["Rx_in"], g["Ry_in"]
@@ -520,7 +556,7 @@ def build_png(spec):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "down")), fill=ink)
+            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "down"), (spec.get("star_shift_mm") or 0) * PPM), fill=ink)
 
     else:  # square
         S = g["S"]
@@ -534,7 +570,7 @@ def build_png(spec):
             ft = c.get("font", spec.get("font", "song"))
             _paste(cv, c["text"], x, y, c.get("rot", 0.0), font_(ft, fs), ink)
 
-    return cv
+    return _apply_png_rotation(cv, spec.get("rotation_deg", 0))
 
 
 # ----------------------------------------------------------------------------

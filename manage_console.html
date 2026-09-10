@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="zh" data-page-node-id="rP0G7ium4HitUIYmL7Oh4h">
+<head data-page-node-id="7kiI9NWouMV6pc4KjO06Hh">
+<meta charset="utf-8" data-page-node-id="bsfufvAtC0418Nu7lS0DMG">
+<meta name="viewport" content="width=device-width, initial-scale=1" data-page-node-id="i8qT3hZsNohnWN2F8i0uhC">
 <title>印章管理台（离线版）</title>
 <style>
   :root{--bg:#f5f6f8;--panel:#fff;--line:#e3e6ea;--ink:#222;--muted:#6b7280;--accent:#b01f24;--accent2:#2563eb}
@@ -57,91 +57,110 @@
   .swatch .x{display:none}
 </style>
 </head>
-<body>
-<header>
-  <h1>印章管理台</h1>
-  <span class="tag">离线版 · 无需服务器 · 双击本文件用浏览器打开</span>
-  <span class="tag" id="ver">v1</span>
+<body data-page-node-id="Fn6tEkOw7PWTREJlpZohHd">
+<header data-page-node-id="yG7ajtZmIf3v4aObJDmr76">
+  <h1 data-page-node-id="c6F9NHOmTBzwmq8jIK1Ygn">印章管理台</h1>
+  <span class="tag" data-page-node-id="fioHOCqIiAZKPr9BMuYWrf">离线版 · 无需服务器 · 双击本文件用浏览器打开</span>
+  <span class="tag" id="ver" data-page-node-id="DDlJTAIDfCDCQvXrFOubiO">v1</span>
 </header>
-<div class="layout">
-  <aside class="side" id="side"></aside>
-  <main class="main">
-    <div class="card info" id="infoCard"></div>
+<div class="layout" data-page-node-id="P34dviUY1TnOHmrQu3BSMl">
+  <aside class="side" id="side" data-page-node-id="38oZ1peyvvq5topw99ClL2"></aside>
+  <main class="main" data-page-node-id="jVwgWqe7FOL3BNywQRciWG">
+    <div class="card info" id="infoCard" data-page-node-id="JVk6E8txC2wK6hUtlmMqJt"></div>
 
-    <div class="card" id="colorCard">
-      <h3 style="margin-top:0">颜色管理（印泥色）</h3>
-      <p class="hint" style="margin-top:0">选择取色器 / 输入 HEX / 点击预设色板，即可实时改变当前印章颜色；收藏色保存在本机浏览器（项目级常用色）。</p>
-      <div class="row">
-        <div>
-          <label class="hint">取色器</label>
-          <input type="color" id="inkColor" value="#B01F24" style="width:100%;height:44px;padding:2px;cursor:pointer">
+    <div class="card" id="colorCard" data-page-node-id="5BGgtr0qu9G33eJrGptJlK">
+      <h3 style="margin-top:0" data-page-node-id="rK6KWwDDpCMxbFHADMktOc">颜色管理（印泥色）</h3>
+      <p class="hint" style="margin-top:0" data-page-node-id="lOU53A6EEH5ph0HL4lYJ90">选择取色器 / 输入 HEX / 点击预设色板，即可实时改变当前印章颜色；收藏色保存在本机浏览器（项目级常用色）。</p>
+      <div class="row" data-page-node-id="L6ChGljKtJwGakg6M6zFEL">
+        <div data-page-node-id="BtCovsNSziwBAvOhm05NfR">
+          <label class="hint" data-page-node-id="BWRUTDAutDW7crtRcO1mvA">取色器</label>
+          <input type="color" id="inkColor" value="#B01F24" style="width:100%;height:44px;padding:2px;cursor:pointer" data-page-node-id="HnvzBuXB4bBDolMle7zADj">
         </div>
-        <div>
-          <label class="hint">HEX 值（如 #B01F24）</label>
-          <input type="text" id="inkHex" value="#B01F24" maxlength="7">
+        <div data-page-node-id="x1wJUt6Fra3UiKw8FoXLgc">
+          <label class="hint" data-page-node-id="2XqgF8VT0dDQOeDfn1uFc8">HEX 值（如 #B01F24）</label>
+          <input type="text" id="inkHex" value="#B01F24" maxlength="7" data-page-node-id="1uprIbpN1UxOieteFQoiw2">
         </div>
       </div>
-      <div style="margin-top:12px">
-        <label class="hint">预设色板（点击套用）</label>
-        <div class="palette" id="palette"></div>
+      <div style="margin-top:12px" data-page-node-id="h31gNmW8isBRIjjdlwzrtH">
+        <label class="hint" data-page-node-id="fM9EHVa0h1eaEMuAeZPtBR">预设色板（点击套用）</label>
+        <div class="palette" id="palette" data-page-node-id="waD0o45QDslylC1VdZICyg"></div>
       </div>
-      <div style="margin-top:12px">
-        <label class="hint">项目收藏色（localStorage，便于本项目管理常用色）</label>
-        <div class="palette" id="favPalette"></div>
-        <div class="btns" style="margin-top:8px">
-          <button class="ghost" id="addFav">收藏当前色</button>
-          <button class="ghost" id="clearFav">清空收藏</button>
+      <div style="margin-top:12px" data-page-node-id="zG5jIbdBVfcHzw1WqXKSE6">
+        <label class="hint" data-page-node-id="IX4PnYoLl0fBDMZBSJZyBl">项目收藏色（localStorage，便于本项目管理常用色）</label>
+        <div class="palette" id="favPalette" data-page-node-id="rSS0Nxf3HhBKYA3RTGlSzd"></div>
+        <div class="btns" style="margin-top:8px" data-page-node-id="tfOAHVMlsL5XAnOBAZSfxB">
+          <button class="ghost" id="addFav" data-page-node-id="4zFFdvwO8FCz3Df7ln6pp6">收藏当前色</button>
+          <button class="ghost" id="clearFav" data-page-node-id="8GrdsIkUM09QWBFksnM25o">清空收藏</button>
         </div>
       </div>
     </div>
 
-    <div class="grid2">
-      <div class="card">
-        <div class="preview-wrap" id="preview"></div>
-        <div class="btns">
-          <button id="dlSvg">下载 SVG</button>
-          <button class="ghost" id="dlPng">下载 PNG</button>
-          <button class="blue" id="dlBoth">下载 SVG+PNG</button>
+    <div class="grid2" data-page-node-id="BH262gvDtVjKZPzvRJgS08">
+      <div class="card" data-page-node-id="YXHxv0chOuCeiSsXqheaZf">
+        <div class="preview-wrap" id="preview" data-page-node-id="VtnxFfrmwyTA5TOixnJHrY"></div>
+        <div class="btns" data-page-node-id="LwzEGtXVL3HaYfhDEQ4zK8">
+          <button id="dlSvg" data-page-node-id="0BRWN2f8M07CAFUzdNBMUJ">下载 SVG</button>
+          <button class="ghost" id="dlPng" data-page-node-id="YodLl4Z6nE7VUEZLGCFbqG">下载 PNG</button>
+          <button class="blue" id="dlBoth" data-page-node-id="bQSAha0tnpLf4UUY0zyEaI">下载 SVG+PNG</button>
+        </div>
+        <div class="btns" id="rotCtl" style="margin-top:10px">
+          <span class="hint" style="align-self:center">旋转预览：</span>
+          <button class="ghost" type="button" data-rot="-90">⟲90</button>
+          <button class="ghost" type="button" data-rot="-15">⟲15</button>
+          <button class="ghost" type="button" data-rot="0">0°</button>
+          <button class="ghost" type="button" data-rot="15">⟳15</button>
+          <button class="ghost" type="button" data-rot="90">⟳90</button>
+          <button class="ghost" type="button" data-rot="180">⟳180</button>
+          <span id="rotVal" class="hint" style="align-self:center;min-width:40px">0°</span>
         </div>
       </div>
-      <div class="card">
-        <h3 style="margin-top:0">参数（修改即时预览）</h3>
-        <div class="form" id="form"></div>
+      <div class="card" data-page-node-id="N96lGho0ioUaVneCBXzDfF">
+        <h3 style="margin-top:0" data-page-node-id="PUR22Bw6Tw9tjzAJ2JGlun">参数（修改即时预览）</h3>
+        <div class="form" id="form" data-page-node-id="pRRXBcAH6IAKHzta7gmMBi"></div>
       </div>
     </div>
 
-    <div class="card">
-      <h3 style="margin-top:0">批量预设（套章）</h3>
-      <div class="preset-list" id="presetList"></div>
-      <div class="btns" style="margin-top:12px">
-        <label class="hint" style="display:inline">整组改色：</label>
-        <input type="color" id="presetInk" value="#B01F24" style="width:42px;height:32px;padding:2px;vertical-align:middle">
-        <button class="blue" id="presetApply">套用颜色到本套</button>
+    <div class="card" data-page-node-id="KEb4seUqNKN2ajG3Se2U39">
+      <h3 style="margin-top:0" data-page-node-id="OLgSelDGTA7GIz4DJ2dHwi">批量预设（套章）</h3>
+      <div class="preset-list" id="presetList" data-page-node-id="hUWVCn8yMGzkjHGUEHiaZO"></div>
+      <div class="btns" style="margin-top:12px" data-page-node-id="aCPuU8mDkQmvGkachw4fHb">
+        <label class="hint" style="display:inline" data-page-node-id="N13YojRamYDMtB2qfqlmDQ">整组改色：</label>
+        <input type="color" id="presetInk" value="#B01F24" style="width:42px;height:32px;padding:2px;vertical-align:middle" data-page-node-id="KD6GpgWBSXwSDfDzQcbRvc">
+        <button class="blue" id="presetApply" data-page-node-id="0x5i3Xw1W5IBwDj2ewX9IO">套用颜色到本套</button>
       </div>
-      <div id="presetResult"></div>
+      <div id="presetResult" data-page-node-id="hnDBKkJZLe93XmAOvha3YJ"></div>
     </div>
 
-    <div class="card">
-      <details>
-        <summary>项目配置存取（保存 / 加载 JSON，无需服务器）</summary>
-        <p class="hint">把当前选中的模板+参数存为 JSON 文件，或加载之前保存的 JSON 还原。全部在浏览器本地完成。</p>
-        <div class="btns">
-          <button class="ghost" id="saveProj">保存当前为 JSON</button>
-          <button class="ghost" id="loadProj">加载 JSON 文件</button>
-          <input type="file" id="fileProj" accept="application/json" style="display:none">
+    <div class="card" data-page-node-id="IOYBfRYCSXXICqWkkUHwxD">
+      <details data-page-node-id="b8ifSpOYzH1aNiZJxZppIw">
+        <summary data-page-node-id="K5Rkay2yaGIm8Kep8JNWNK">项目配置存取（保存 / 加载 JSON，无需服务器）</summary>
+        <p class="hint" data-page-node-id="UHthchCYMhWghc1fL4p1qM">把当前选中的模板+参数存为 JSON 文件，或加载之前保存的 JSON 还原。全部在浏览器本地完成。</p>
+        <div class="btns" data-page-node-id="JVcmzsGBfNOp7SGgKf54Lo">
+          <button class="ghost" id="saveProj" data-page-node-id="3k37UtigBhSjOo72uFz3nu">保存当前为 JSON</button>
+          <button class="ghost" id="loadProj" data-page-node-id="vMbu6MVPZp8PRQoITC8YmI">加载 JSON 文件</button>
+          <input type="file" id="fileProj" accept="application/json" style="display:none" data-page-node-id="5HeA5XMQgZHst4lkUHdwIC">
         </div>
       </details>
     </div>
 
-    <div class="card">
-      <details>
-        <summary>规范依据（本轮联网调研摘要）</summary>
-        <pre id="stdRef" style="white-space:pre-wrap;font-size:12px;color:#334;line-height:1.7"></pre>
+    <div class="card" data-page-node-id="CUST1">
+      <h3 style="margin-top:0">我的模板（自定义 · 存于本机浏览器）</h3>
+      <p class="hint">把当前「模板 + 参数 + 旋转 + 印色」另存为个人模板，便于复用；可删除。仅保存在本机 localStorage，不上传服务器。</p>
+      <div class="btns">
+        <button class="ghost" id="saveTpl">另存为我的模板</button>
+      </div>
+      <div class="preset-list" id="customList" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card" data-page-node-id="IXgIAyUkfBbTQ01ZEsz1yP">
+      <details data-page-node-id="iyj9v7wiAJCeVWetXEPNNo">
+        <summary data-page-node-id="WXDyPsCWtGbmzZBeqHS6kv">规范依据（本轮联网调研摘要）</summary>
+        <pre id="stdRef" style="white-space:pre-wrap;font-size:12px;color:#334;line-height:1.7" data-page-node-id="OcOQeWnLcrX2CkcyevbgKY"></pre>
       </details>
     </div>
   </main>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" data-page-node-id="Vl57aXca4v0eVaPnigKld2"></div>
 
 <script>
 "use strict";
@@ -159,6 +178,113 @@ function fontCss(tag){
     arial:    "Arial, sans-serif"
   })[tag] || "'SimSun',serif";
 }
+
+/* =========================================================================
+ *  seal_lib JS 镜像（与 Python seal_lib.py 同源；双引擎同步更新）
+ *  - 国标尺寸档位 + 自定义校验 + 派生参数
+ *  - 形状 / 字体标签 / 颜色预设
+ * ========================================================================= */
+const SLIB = (function(){
+  const SIZES_STD = {
+    circle: [
+      [45.0, {border_mm:1.5, star_d_mm:16.0, code_fs_mm:1.2, name_fs_mm:8.0,
+              code_font:"arial", name_font:"song", star_shift_mm:0.5, arc_span_deg:270}],
+      [42.0, {border_mm:1.2, star_d_mm:14.0, code_fs_mm:1.2, name_fs_mm:7.0,
+              code_font:"arial", name_font:"song", star_shift_mm:0.5, arc_span_deg:270}],
+      [40.0, {border_mm:1.1, star_d_mm:13.0, code_fs_mm:1.2, name_fs_mm:6.5,
+              code_font:"arial", name_font:"song", star_shift_mm:0.5, arc_span_deg:270}],
+    ],
+    ellipse: [
+      [40.0, 30.0, {border_mm:1.0, code_fs_mm:1.8, name_fs_mm:4.2,
+                    code_font:"arial", name_font:"fangsong", spec_name_fs_mm:4.6}],
+    ],
+    square: [
+      [20.0, {border_mm:1.0, cell_size_ratio:0.34, font:"kai"}],
+      [25.0, {border_mm:1.0, cell_size_ratio:0.34, font:"song"}],
+    ],
+  };
+  const SIZE_RANGE = {circle:[30,50], ellipse:[30,50,22,35], square:[16,35]};
+  const DEFAULT_INKS = [
+    ["#B01F24","标准红"],["#A93233","深红"],["#BC0F11","朱砂"],
+    ["#C0392B","玫瑰红"],["#1F4E9B","国标蓝（特殊）"],["#0B6E4F","国标绿（特殊）"],
+    ["#000000","黑色（特殊）"]
+  ];
+
+  function _interpCircle(d){
+    const table = SIZES_STD.circle;
+    const sizes = table.map(t=>t[0]);
+    if(sizes.indexOf(d) >= 0){
+      const idx = sizes.indexOf(d);
+      return Object.assign({}, table[idx][1]);
+    }
+    const [lo, hi] = SIZE_RANGE.circle;
+    const base = Object.assign({}, table[table.length-1][1]);
+    if(d < lo || d > hi) return Object.assign(base, {__warn: `直径 ${d}mm 超出国标区间 ${lo}~${hi}mm`});
+    const sorted = table.slice().sort((a,b)=>a[0]-b[0]);
+    let a, b, t;
+    if(d <= sorted[0][0]){ a = sorted[0]; b = sorted[0]; t = 0; }
+    else if(d >= sorted[sorted.length-1][0]){ a = sorted[sorted.length-1]; b = sorted[sorted.length-1]; t = 1; }
+    else {
+      for(let i=0;i<sorted.length-1;i++){
+        if(sorted[i][0] <= d && d <= sorted[i+1][0]){
+          a = sorted[i]; b = sorted[i+1];
+          t = (d - a[0]) / (b[0] - a[0]); break;
+        }
+      }
+    }
+    ["border_mm","star_d_mm","name_fs_mm"].forEach(k=>{ base[k] = +(a[1][k] + (b[1][k]-a[1][k])*t).toFixed(3); });
+    base.code_fs_mm = 1.2;
+    base.code_font = "arial"; base.name_font = "song"; base.star_shift_mm = 0.5;
+    base.hint = `自定义 ⌀${d}mm：边宽 ${base.border_mm}mm、星⌀${base.star_d_mm}mm、字高 ${base.name_fs_mm}mm 已按比例调整`;
+    return base;
+  }
+  function _interpEllipse(w, h){
+    const table = SIZES_STD.ellipse, base = Object.assign({}, table[0][2]);
+    if(Math.abs(w-table[0][0])<0.1 && Math.abs(h-table[0][1])<0.1) return base;
+    const [loW, hiW, loH, hiH] = SIZE_RANGE.ellipse;
+    if(w<loW||w>hiW||h<loH||h>hiH) return Object.assign(base, {hint:`椭圆 ${w}×${h}mm 超出推荐区间`});
+    const scale = w / table[0][0];
+    base.code_fs_mm = +(base.code_fs_mm * scale).toFixed(2);
+    base.name_fs_mm = +(base.name_fs_mm * scale).toFixed(2);
+    base.spec_name_fs_mm = +(base.spec_name_fs_mm * scale).toFixed(2);
+    base.hint = `自定义椭圆 ${w}×${h}mm：字高已按比例调整`;
+    return base;
+  }
+  function _interpSquare(s){
+    const table = SIZES_STD.square, base = Object.assign({}, table[0][1]);
+    const matched = table.find(t=>Math.abs(t[0]-s)<0.01);
+    if(matched){ delete base.hint; return Object.assign(base, matched[1]); }
+    const [lo, hi] = SIZE_RANGE.square;
+    if(s<lo||s>hi) return Object.assign(base, {hint:`边长 ${s}mm 超出推荐区间 ${lo}~${hi}mm`});
+    const scale = s / table[0][0];
+    base.cell_size_ratio = +(table[0][1].cell_size_ratio * scale).toFixed(3);
+    base.hint = `自定义方章 ${s}mm：字格比例 ${base.cell_size_ratio} 已按比例调整`;
+    return base;
+  }
+  function normalizeSize(shape, size, sizeH){
+    const s = String(shape).toLowerCase();
+    if(s==="circle") return _interpCircle(parseFloat(size));
+    if(s==="ellipse") return _interpEllipse(parseFloat(size), parseFloat(sizeH||size));
+    if(s==="square") return _interpSquare(parseFloat(size));
+    return {};
+  }
+  function listSizeChoices(shape){
+    const s = String(shape).toLowerCase();
+    const out = [];
+    if(s==="circle"){
+      SIZES_STD.circle.forEach(([d, p])=>out.push({value:d, label:`国标 ⌀${d}mm`, hint:`边宽${p.border_mm}/星⌀${p.star_d_mm}`}));
+      out.push({value:"custom", label:"自定义...", hint:"30~50mm 范围内自动插值"});
+    } else if(s==="ellipse"){
+      SIZES_STD.ellipse.forEach(([w,h,p])=>out.push({value:w, label:`国标 ${w}×${h}mm 椭圆`, hint:`税号${p.code_fs_mm}mm/名称${p.name_fs_mm}mm`}));
+      out.push({value:"custom", label:"自定义...", hint:"长轴30~50/短轴22~35"});
+    } else if(s==="square"){
+      SIZES_STD.square.forEach(([side,p])=>out.push({value:side, label:`国标 ${side}mm 方章`, hint:`字体 ${p.font}`}));
+      out.push({value:"custom", label:"自定义...", hint:"16~35mm"});
+    }
+    return out;
+  }
+  return {SIZES_STD, SIZE_RANGE, DEFAULT_INKS, normalizeSize, listSizeChoices};
+})();
 
 function geom(spec){
   const g = {};
@@ -246,12 +372,13 @@ function arcEven(text, rx, ry, cx, cy, span=150, center=0){
   return out;
 }
 
-function starPts(cx, cy, Rout, orientation="down"){
+function starPts(cx, cy, Rout, orientation="down", offsetY=0){
   const base=Math.PI/2 + (orientation==="up"?0:Math.PI);
   const pts=[];
+  const cyEff = cy - offsetY;
   for(let i=0;i<10;i++){
     const ang=base - i*Math.PI/5, rad=(i%2===0)?Rout:Rout*0.382;
-    pts.push([cx+rad*Math.cos(ang), cy-rad*Math.sin(ang)]);
+    pts.push([cx+rad*Math.cos(ang), cyEff-rad*Math.sin(ang)]);
   }
   return pts;
 }
@@ -265,6 +392,7 @@ function buildSVG(spec, title){
   function txt(x,y,s,fs,rot,fontTag){
     return `<text x="${F(x)}" y="${F(y)}" font-family="${fontCss(fontTag)}" font-size="${F(fs)}" fill="${ink}" text-anchor="middle" dominant-baseline="central" transform="rotate(${F(rot)} ${F(x)} ${F(y)})">${esc(s)}</text>`;
   }
+  const starOff = (spec.star_shift_mm||0)*PPM;
   if(spec.shape==="circle"){
     const Rb=g.Rb, bw=spec.border_mm*PPM;
     e.push(`<circle cx="${F(cx)}" cy="${F(cy)}" r="${F(Rb)}" fill="none" stroke="${ink}" stroke-width="${F(bw)}"/>`);
@@ -286,7 +414,7 @@ function buildSVG(spec, title){
     }
     if(spec.star){
       const st=spec.star, rp=st.diameter_mm*PPM/2;
-      const d="M "+starPts(cx,cy,rp,st.orientation||"down").map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
+      const d="M "+starPts(cx,cy,rp,st.orientation||"down", starOff).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
       e.push(`<path d="${d}" fill="${ink}"/>`);
     }
   } else if(spec.shape==="ellipse"){
@@ -313,18 +441,33 @@ function buildSVG(spec, title){
     }
     if(spec.star){
       const st=spec.star, rp=st.diameter_mm*PPM/2;
-      const d="M "+starPts(cx,cy,rp,st.orientation||"down").map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
+      const d="M "+starPts(cx,cy,rp,st.orientation||"down", starOff).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
       e.push(`<path d="${d}" fill="${ink}"/>`);
     }
   } else { // square
-    const S=g.S, bw=spec.border_mm*PPM, side=2*S;
+    const S=g.S, bw=spec.border_mm*PPM;
     e.push(`<rect x="${F(cx-S+bw/2)}" y="${F(cy-S+bw/2)}" width="${F(2*S-bw)}" height="${F(2*S-bw)}" fill="none" stroke="${ink}" stroke-width="${F(bw)}"/>`);
     for(const c of (spec.cells||[])){
       const x=cx+(c.x-0.5)*(2*g.S_in), y=cy+(c.y-0.5)*(2*g.S_in), fs=c.size*(2*g.S_in), ft=c.font||spec.font||"song";
       e.push(`<text x="${F(x)}" y="${F(y)}" font-family="${fontCss(ft)}" font-size="${F(fs)}" fill="${ink}" text-anchor="middle" dominant-baseline="central" transform="rotate(${F(c.rot||0)} ${F(x)} ${F(y)})">${esc(c.text)}</text>`);
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}">\n${e.join("\n")}\n</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}">\n${e.join("\n")}\n</svg>`;
+  return applySvgRotation(svg, spec.rotation_deg||0, cx, cy);
+}
+
+function applySvgRotation(svgStr, deg, cx, cy){
+  if(!deg) return svgStr;
+  const bgMatch = svgStr.match(/<rect x="0" y="0" width="[^"]*" height="[^"]*" fill="white"\/>/);
+  const open = `<g transform="rotate(${deg} ${cx} ${cy})">`;
+  let body = svgStr;
+  if(bgMatch){
+    body = body.replace(bgMatch[0], "");
+    body = body.replace(/<svg([^>]*)>/, `<svg$1>\n${bgMatch[0]}\n${open}`);
+  } else {
+    body = body.replace(/<svg([^>]*)>/, `<svg$1>\n${open}`);
+  }
+  return body.replace(/<\/svg>/, `</g>\n</svg>`);
 }
 
 /* =========================================================================
@@ -339,39 +482,110 @@ const _star = (d)=>({diameter_mm:d, orientation:"down"});
 
 function current_official(p){ const s=42,b=1.2,ink=p.ink||"#A93233",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"song",star:_star(2*0.295*Rb),separators:[0.355,0.600],arcs:[
   {text:p.company,r_ratio:0.750,font_size_mm:0.170*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
-  {text:p.number,r_ratio:0.470,font_size_mm:0.100*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}]}; }
+  {text:p.number,r_ratio:0.470,font_size_mm:0.100*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}],rotation_deg:180}; }
 function _curSpec(p,s,b,ink,sn){ const Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"song",star:_star(2*0.240*Rb),separators:[0.300,0.445,0.650],arcs:[
   {text:sn,r_ratio:0.775,font_size_mm:0.165*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
   {text:p.company,r_ratio:0.545,font_size_mm:0.135*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
-  {text:p.number,r_ratio:0.360,font_size_mm:0.095*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}]}; }
+  {text:p.number,r_ratio:0.360,font_size_mm:0.095*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}],rotation_deg:180}; }
 function current_contract(p){ return _curSpec(p,42,1.2,p.ink||"#C03837",p.contract_bottom||"合同专用章"); }
 function current_finance(p){ return _curSpec(p,38,1.1,p.ink||"#A93333",p.finance_bottom||"财务专用章"); }
 function current_invoice(p){ const W=40,H=30,b=1.0,ink=p.ink||"#D23938",Ry_in=H/2-b-0.018*(H/2); return {shape:"ellipse",size_mm:W,size_mm_h:H,border_mm:b,ink,font:"song",separators:[((0.850+0.585)/2),((0.585+0.400)/2)],arcs:[
   {text:p.invoice_bottom||"发票专用章",r_ratio:0.850,font_size_mm:0.260*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
   {text:p.company,r_ratio:0.585,font_size_mm:0.190*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
-  {text:p.tax,r_ratio:0.400,font_size_mm:0.132*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"arial"}]}; }
+  {text:p.tax,r_ratio:0.400,font_size_mm:0.132*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"arial"}],rotation_deg:180}; }
 function current_private(p){ const name=p.name||"李范"; return {shape:"square",size_mm:20,border_mm:1.0,ink:p.ink||"#BC0F11",font:"kai",cells:[
   {text:p.stamp||"印",x:0.32,y:0.50,size:0.54,rot:0,font:"kai"},
   {text:name[0]||"",x:0.72,y:0.34,size:0.30,rot:0,font:"kai"},
-  {text:name[1]||"",x:0.72,y:0.66,size:0.30,rot:0,font:"kai"}]}; }
+  {text:name[1]||"",x:0.72,y:0.66,size:0.30,rot:0,font:"kai"}],rotation_deg:180}; }
 
-function official_round(p){ const s=42,b=1.0,ink=p.ink||"#B01F24",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"fangsong",star:_star(14),separators:[0.34,0.60],arcs:[
-  {text:p.company,r_ratio:0.74,font_size_mm:7.0,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"},
-  {text:p.number||"",r_ratio:0.46,font_size_mm:5.0,arc:"bottom",span_deg:150,center_deg:180,font:"song"}]}; }
-function contract_round(p){ const s=42,b=1.0,ink=p.ink||"#B01F24",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"fangsong",star:_star(14),separators:[0.34],arcs:[
-  {text:p.company,r_ratio:0.72,font_size_mm:7.0,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"}],
-  straights:[{text:p.contract_bottom||"合同专用章",y_ratio:0.60,font_size_mm:7.0,font:"fangsong"}]}; }
-function finance_round(p){ const s=38,b=1.0,ink=p.ink||"#B01F24",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"fangsong",star:_star(12),separators:[0.32,0.50,0.66],arcs:[
-  {text:p.finance_bottom||"财务专用章",r_ratio:0.78,font_size_mm:6.0,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"},
-  {text:p.company,r_ratio:0.55,font_size_mm:6.0,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"},
-  {text:p.number||"",r_ratio:0.36,font_size_mm:4.5,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}]}; }
-function finance_square(p){ const chars=p.finance_bottom||"财务专用章"; const pos=[[0.30,0.30],[0.70,0.30],[0.30,0.70],[0.70,0.70]],cells=[]; for(let i=0;i<Math.min(4,chars.length);i++){cells.push({text:chars[i],x:pos[i][0],y:pos[i][1],size:0.34,rot:0,font:"song"});} return {shape:"square",size_mm:25,border_mm:1.0,ink:p.ink||"#B01F24",font:"song",cells}; }
-function invoice_ellipse(p){ const W=40,H=30,b=1.0,ink=p.ink||"#C0392B",Ry_in=H/2-b-0.018*(H/2); return {shape:"ellipse",size_mm:W,size_mm_h:H,border_mm:b,ink,font:"fangsong",separators:[0.42],center_text:{text:p.tax||"",font_size_mm:3.7,font:"arial"},arcs:[
-  {text:p.company,r_ratio:0.64,font_size_mm:4.2,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"}],
-  straights:[{text:p.invoice_bottom||"发票专用章",y_ratio:0.80,font_size_mm:4.6,font:"fangsong"}]}; }
-function legal_private(p){ let name=p.name||"李范", full=(name.length>=3)?name+"印":name+"之印"; full=full.slice(0,4); const pos=[[0.72,0.30],[0.72,0.70],[0.30,0.30],[0.30,0.70]],cells=[]; for(let i=0;i<full.length;i++){cells.push({text:full[i],x:pos[i][0],y:pos[i][1],size:0.34,rot:0,font:"kai"});} return {shape:"square",size_mm:20,border_mm:1.0,ink:p.ink||"#B01F24",font:"kai",cells}; }
-function generic_round(p){ const s=parseFloat(p.size_mm||42),b=parseFloat(p.border_mm||1.0),ink=p.ink||"#B01F24",Rb=s/2-b/2; const star=p.star===false?null:_star(parseFloat(p.star_d_mm||14)); const sn=p.spec_name||""; const arcs=[]; if(sn) arcs.push({text:sn,r_ratio:0.78,font_size_mm:parseFloat(p.fs_spec||6.5),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"}); arcs.push({text:p.company,r_ratio:sn?0.55:0.74,font_size_mm:parseFloat(p.fs_name||7.0),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"fangsong"}); if(p.number) arcs.push({text:p.number,r_ratio:sn?0.36:0.46,font_size_mm:parseFloat(p.fs_num||5.0),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}); const seps=sn?[0.32,0.50,0.66]:[0.34,0.60]; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"fangsong",star,separators:seps,arcs}; }
-function generic_square(p){ const size=parseFloat(p.size_mm||20),b=parseFloat(p.border_mm||1.0),ink=p.ink||"#B01F24"; let chars=(p.chars||"印").replace(/,/g,"").split("").filter(c=>c.trim()); const layout=p.layout||"single",cells=[]; if(layout==="grid2x2"){const pos=[[0.30,0.30],[0.70,0.30],[0.30,0.70],[0.70,0.70]]; for(let i=0;i<Math.min(4,chars.length);i++) cells.push({text:chars[i],x:pos[i][0],y:pos[i][1],size:0.34,rot:0,font:"kai"});} else if(layout==="vertical"){const n=chars.length; for(let i=0;i<n;i++){const y=0.5+(i-(n-1)/2)*0.30; cells.push({text:chars[i],x:0.5,y,size:0.30,rot:0,font:"kai"});}} else {cells.push({text:chars[0]||"印",x:0.5,y:0.5,size:0.66,rot:0,font:"kai"});} return {shape:"square",size_mm:size,border_mm:b,ink,font:"kai",cells}; }
+function official_round(p){
+  const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?42:p.size_mm);
+  const d=SLIB.normalizeSize("circle", size);
+  const ink=p.ink||"#B01F24";
+  const arcs=[
+    {text:p.company,r_ratio:0.74,font_size_mm:d.name_fs_mm,arc:"top",span_deg:200,center_deg:0,font:d.name_font}
+  ];
+  if(p.number) arcs.push({text:p.number,r_ratio:0.46,font_size_mm:d.code_fs_mm,arc:"bottom",span_deg:150,center_deg:180,font:d.code_font});
+  return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:d.name_font,star:_star(d.star_d_mm),star_shift_mm:d.star_shift_mm,separators:[0.34,0.60],arcs};
+}
+function contract_round(p){
+  const size=42, d=SLIB.normalizeSize("circle", size), ink=p.ink||"#B01F24";
+  return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:"song",
+    star:_star(d.star_d_mm),star_shift_mm:d.star_shift_mm,separators:[0.34],
+    arcs:[{text:p.company,r_ratio:0.72,font_size_mm:d.name_fs_mm,arc:"top",span_deg:200,center_deg:0,font:"song"}],
+    straights:[{text:p.contract_bottom||"合同专用章",y_ratio:0.45,font_size_mm:d.name_fs_mm,font:"song"}]};
+}
+function finance_round(p){
+  const size=38, d=SLIB.normalizeSize("circle", size), ink=p.ink||"#B01F24";
+  const arcs=[{text:p.company,r_ratio:0.72,font_size_mm:d.name_fs_mm,arc:"top",span_deg:200,center_deg:0,font:"kai"}];
+  if(p.number) arcs.push({text:p.number,r_ratio:0.46,font_size_mm:d.code_fs_mm,arc:"bottom",span_deg:150,center_deg:180,font:"arial"});
+  return {shape:"circle",size_mm:size,border_mm:d.border_mm,ink,font:"kai",separators:[],arcs};   // 单环无星（国标财务章）
+}
+function finance_square(p){
+  const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?25:p.size_mm);
+  const d=SLIB.normalizeSize("square", size);
+  const chars=p.finance_bottom||"财务专用章", cells=[], pos=[[0.30,0.30],[0.70,0.30],[0.30,0.70],[0.70,0.70]];
+  for(let i=0;i<Math.min(4,chars.length);i++) cells.push({text:chars[i],x:pos[i][0],y:pos[i][1],size:d.cell_size_ratio,rot:0,font:d.font});
+  return {shape:"square",size_mm:size,border_mm:d.border_mm,ink:p.ink||"#B01F24",font:d.font,cells};
+}
+function invoice_ellipse(p){
+  const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?40:p.size_mm);
+  const sizeH=parseFloat(p.size_mm_h===undefined||String(p.size_mm_h)==="custom"?30:p.size_mm_h);
+  const d=SLIB.normalizeSize("ellipse", size, sizeH);
+  const ink=p.ink||"#C0392B";
+  return {shape:"ellipse",size_mm:size,size_mm_h:sizeH,border_mm:d.border_mm,ink,font:d.name_font,
+    center_text:{text:p.tax||"",font_size_mm:d.code_fs_mm,font:d.code_font},
+    arcs:[{text:p.company,r_ratio:0.78,font_size_mm:d.name_fs_mm,arc:"top",span_deg:200,center_deg:0,font:d.name_font}],
+    straights:[{text:p.invoice_bottom||"发票专用章",y_ratio:0.80,font_size_mm:d.spec_name_fs_mm,font:d.name_font}]};
+}
+function legal_private(p){
+  const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?20:p.size_mm);
+  const d=SLIB.normalizeSize("square", size);
+  let name=p.name||"李范"; const full=(name.length>=3)?(name+"印"):(name+"之印"); const s=full.slice(0,4);
+  const pos=[[0.72,0.30],[0.72,0.70],[0.30,0.30],[0.30,0.70]], cells=[];
+  for(let i=0;i<s.length;i++) cells.push({text:s[i],x:pos[i][0],y:pos[i][1],size:d.cell_size_ratio,rot:0,font:d.font});
+  return {shape:"square",size_mm:size,border_mm:d.border_mm,ink:p.ink||"#B01F24",font:d.font,cells};
+}
+function generic_round(p){
+  const size = (p.size_mode==="自定义(mm)") ? parseFloat(p.size_custom||42) : parseFloat(String(p.size_mode).match(/[\d.]+/)[0]);
+  const d=SLIB.normalizeSize("circle", size);
+  const border=parseFloat(p.border_mm||d.border_mm);
+  const star=p.star===false?null:_star(parseFloat(p.star_d_mm||d.star_d_mm));
+  const sn=p.spec_name||"";
+  const arcs=[];
+  if(sn) arcs.push({text:sn,r_ratio:0.78,font_size_mm:parseFloat(p.fs_spec||6.5),arc:"top",span_deg:200,center_deg:0,font:"song"});
+  arcs.push({text:p.company,r_ratio:sn?0.55:0.74,font_size_mm:parseFloat(p.fs_name||d.name_fs_mm),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"});
+  if(p.number) arcs.push({text:p.number,r_ratio:sn?0.36:0.46,font_size_mm:parseFloat(p.fs_code||d.code_fs_mm),arc:sn?"bottom":"bottom",span_deg:150,center_deg:180,font:"arial"});
+  const seps=sn?[0.32,0.50,0.66]:[0.34,0.60];
+  return {shape:"circle",size_mm:size,border_mm:border,ink:p.ink||"#B01F24",font:"song",star,star_shift_mm:0.5,separators:seps,arcs,note:d.hint};
+}
+function generic_square(p){
+  const size = (p.size_mode==="自定义(mm)") ? parseFloat(p.size_custom||20) : parseFloat(String(p.size_mode).match(/[\d.]+/)[0]);
+  const d=SLIB.normalizeSize("square", size);
+  const border=parseFloat(p.border_mm||d.border_mm);
+  let chars=(p.chars||"印").replace(/,/g,"").split("").filter(c=>c.trim());
+  const layout=p.layout||"single", cells=[];
+  if(layout==="grid2x2"){const pos=[[0.30,0.30],[0.70,0.30],[0.30,0.70],[0.70,0.70]]; for(let i=0;i<Math.min(4,chars.length);i++) cells.push({text:chars[i],x:pos[i][0],y:pos[i][1],size:d.cell_size_ratio,rot:0,font:"kai"});}
+  else if(layout==="vertical"){const n=chars.length; for(let i=0;i<n;i++){const y=0.5+(i-(n-1)/2)*0.30; cells.push({text:chars[i],x:0.5,y,size:d.cell_size_ratio*0.85,rot:0,font:"kai"});}}
+  else {cells.push({text:chars[0]||"印",x:0.5,y:0.5,size:d.cell_size_ratio*1.9,rot:0,font:"kai"});}
+  return {shape:"square",size_mm:size,border_mm:border,ink:p.ink||"#B01F24",font:"kai",cells,note:d.hint};
+}
+function generic_ellipse(p){
+  const custom=(p.size_mode==="自定义(mm)");
+  const size = custom ? parseFloat(p.size_custom||40) : parseFloat(String(p.size_mode).match(/[\d.]+/)[0]);
+  const sizeH = custom ? parseFloat(p.size_custom_h||30) : size*0.75;
+  const d=SLIB.normalizeSize("ellipse", size, sizeH);
+  const border=parseFloat(p.border_mm||d.border_mm);
+  const ink=p.ink||"#C0392B";
+  const out={shape:"ellipse",size_mm:size,size_mm_h:sizeH,border_mm:border,ink,font:d.name_font};
+  const arcs=[];
+  if(p.spec_name) arcs.push({text:p.spec_name,r_ratio:0.85,font_size_mm:parseFloat(p.fs_spec||d.spec_name_fs_mm),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:d.name_font});
+  arcs.push({text:p.company,r_ratio:0.64,font_size_mm:parseFloat(p.fs_name||d.name_fs_mm),arc:"full",head_space:1,tail_space:1,seam_deg:180,font:d.name_font});
+  out.arcs=arcs;
+  if(p.tax) out.center_text={text:p.tax,font_size_mm:parseFloat(p.fs_code||d.code_fs_mm),font:d.code_font};
+  out.note=d.hint;
+  return out;
+}
 
 const TEMPLATES = {
   current_official:{title:"单位公章（当前样式）",category:"当前样式",build:current_official,desc:"复刻原项目公章外观：圆⌀42，名称+13位编码双环，五角星。",standard:"保留模板：原 extract_seals.py 外观",
@@ -396,10 +610,35 @@ const TEMPLATES = {
     params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"tax",label:"18位税号",kind:"text",default:CONTEXT.tax,pattern:"^[0-9A-Z]{18}$"},{name:"invoice_bottom",label:"专用章名",kind:"text",default:"发票专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#C0392B"}]},
   legal_private:{title:"法定代表人名章（国标）",category:"国标模板",build:legal_private,desc:"方20²，楷体，姓名+印/之印，自右向左竖排。",standard:"[1]国发〔1999〕25号",
     params:[{name:"name",label:"姓名(2~3字)",kind:"text",default:CONTEXT.name},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
-  generic_round:{title:"通用圆形章（自由配置）",category:"通用",build:generic_round,desc:"自定义直径/边框/五角星 + 专用章名(可选)/单位名/编码。",standard:"自由模板",
-    params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"size_mm",label:"直径(mm)",kind:"float",default:42.0},{name:"border_mm",label:"边框(mm)",kind:"float",default:1.0},{name:"star",label:"是否五角星",kind:"bool",default:true},{name:"star_d_mm",label:"星直径(mm)",kind:"float",default:14.0},{name:"spec_name",label:"专用章名(可选)",kind:"text",default:"",optional:true},{name:"number",label:"13位编码(可选)",kind:"text",default:"",optional:true},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
-  generic_square:{title:"通用方章（自由配置）",category:"通用",build:generic_square,desc:"自定义边长/边框 + 1~4 字(布局: single/grid2x2/vertical)。",standard:"自由模板",
-    params:[{name:"chars",label:"字(,分隔,≤4)",kind:"text",default:"印"},{name:"layout",label:"布局",kind:"choice",choices:["single","grid2x2","vertical"],default:"single"},{name:"size_mm",label:"边长(mm)",kind:"float",default:20.0},{name:"border_mm",label:"边框(mm)",kind:"float",default:1.0},{name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]}
+  generic_round:{title:"通用圆形章（自由配置）",category:"通用",build:generic_round,desc:"国标档直径(⌀45/⌀42/⌀40)或自定义直径 + 边框/五角星 + 专用章名(可选)/单位名/编码。",standard:"自由模板",
+    params:[
+      {name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},
+      {name:"size_mode",label:"尺寸档",kind:"choice",choices:["⌀42（企业常用）","⌀45（省部级及以上）","⌀40（县处级）","自定义(mm)"],default:"⌀42（企业常用）"},
+      {name:"size_custom",label:"自定义直径(mm)",kind:"float",default:42.0,optional:true,showWhen:"size_mode==自定义(mm)",hint:"⚠ 自定义尺寸：边宽/星径/字高已按比例自动调整，可能不符合备案规范"},
+      {name:"border_mm",label:"边框(mm)",kind:"float",default:1.0},
+      {name:"star",label:"是否五角星",kind:"bool",default:true},
+      {name:"star_d_mm",label:"星直径(mm)",kind:"float",default:14.0},
+      {name:"spec_name",label:"专用章名(可选)",kind:"text",default:"",optional:true},
+      {name:"number",label:"13位编码(可选)",kind:"text",default:"",optional:true,pattern:"^\\d{13}$"},
+      {name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
+  generic_square:{title:"通用方章（自由配置）",category:"通用",build:generic_square,desc:"国标档边长(20/25mm)或自定义边长 + 1~4 字(布局: single/grid2x2/vertical)。",standard:"自由模板",
+    params:[
+      {name:"chars",label:"字(,分隔,≤4)",kind:"text",default:"印"},
+      {name:"layout",label:"布局",kind:"choice",choices:["single","grid2x2","vertical"],default:"single"},
+      {name:"size_mode",label:"尺寸档",kind:"choice",choices:["20（法人名章）","25（财务方章）","自定义(mm)"],default:"20（法人名章）"},
+      {name:"size_custom",label:"自定义边长(mm)",kind:"float",default:20.0,optional:true,showWhen:"size_mode==自定义(mm)",hint:"⚠ 自定义尺寸：字径已按比例自动调整，可能不符合备案规范"},
+      {name:"border_mm",label:"边框(mm)",kind:"float",default:1.0},
+      {name:"ink",label:"印泥色",kind:"text",default:"#B01F24"}]},
+  generic_ellipse:{title:"通用椭圆章（自由配置）",category:"通用",build:generic_ellipse,desc:"国标档(40×30)或自定义长轴/短轴 + 专用章名(可选)/单位名/税号(可选)。",standard:"自由模板",
+    params:[
+      {name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},
+      {name:"size_mode",label:"尺寸档",kind:"choice",choices:["40×30（发票章）","自定义(mm)"],default:"40×30（发票章）"},
+      {name:"size_custom",label:"自定义长轴(mm)",kind:"float",default:40.0,optional:true,showWhen:"size_mode==自定义(mm)",hint:"⚠ 自定义尺寸：短轴将按比例推算，字高已自动调整，可能不符合备案规范"},
+      {name:"size_custom_h",label:"自定义短轴(mm)",kind:"float",default:30.0,optional:true,showWhen:"size_mode==自定义(mm)"},
+      {name:"border_mm",label:"边框(mm)",kind:"float",default:1.0},
+      {name:"spec_name",label:"专用章名(可选)",kind:"text",default:"",optional:true},
+      {name:"tax",label:"18位税号(可选)",kind:"text",default:"",optional:true,pattern:"^[0-9A-Z]{18}$"},
+      {name:"ink",label:"印泥色",kind:"text",default:"#C0392B"}]}
 };
 
 const PRESETS = {
@@ -488,29 +727,39 @@ if (typeof document !== "undefined") {
       document.querySelectorAll(".tpl").forEach(e=>e.classList.toggle("active", e.dataset.id===id));
       const t=TEMPLATES[id];
       curParams={}; for(const ps of t.params) curParams[ps.name]=ps.default;
+      // 旋转默认值取模板内置（当前样式默认 180°，其余 0°）
+      const trial=t.build(coerce(t.params,curParams));
+      curParams.rotation_deg = (trial.rotation_deg!==undefined)?trial.rotation_deg:0;
       // 信息卡
       $("infoCard").innerHTML = `<div class="info"><h2>${t.title}</h2>
         <div class="desc">${t.desc}</div>
-        <div class="std">规范依据：${t.standard}</div></div>`;
+        <div class="std">规范依据：${t.standard}</div>
+        <div class="std warn" id="tplNote" style="display:none"></div></div>`;
       // 表单
       const form=$("form"); form.innerHTML="";
       for(const ps of t.params){
         if(ps.name==="ink") continue; // 印泥色由颜色管理面板统一控制，不在表单重复出现
+        const field=document.createElement("div"); field.className="field";
+        if(ps.showWhen) field.dataset.showWhen=ps.showWhen;
         const lab=document.createElement("label");
         lab.innerHTML = `${ps.label} <span class="hint">(${ps.name}${ps.optional?" · 可选":""})</span>`;
-        form.appendChild(lab);
+        field.appendChild(lab);
         let inp;
         if(ps.kind==="choice"){ inp=document.createElement("select"); for(const c of ps.choices){const o=document.createElement("option");o.value=c;o.textContent=c;inp.appendChild(o);} }
         else if(ps.kind==="bool"){ inp=document.createElement("select"); for(const [v,txt] of [["true","是"],["false","否"]]){const o=document.createElement("option");o.value=v;o.textContent=txt;inp.appendChild(o);} }
         else { inp=document.createElement("input"); inp.type = (ps.kind==="float"||ps.kind==="int")?"number":"text"; }
         inp.dataset.name = ps.name;
         inp.value = (curParams[ps.name]!==undefined)?curParams[ps.name]:"";
-        inp.oninput = ()=>{ curParams[ps.name]=inp.value; render(); };
-        form.appendChild(inp);
+        inp.oninput = ()=>{ curParams[ps.name]=inp.value; refreshConditional(); render(); };
+        field.appendChild(inp);
+        if(ps.hint){ const h=document.createElement("div"); h.className="hint"; h.style.margin="2px 0 8px"; h.textContent=ps.hint; field.appendChild(h); }
+        form.appendChild(field);
       }
+      refreshConditional();
       // 颜色管理面板同步到当前模板默认印泥色
       const defInk = curParams.ink || "#B01F24";
       $("inkColor").value = defInk; $("inkHex").value = defInk;
+      refreshRotReadout();
       render();
     }
 
@@ -519,6 +768,12 @@ if (typeof document !== "undefined") {
       const vals=coerce(t.params,curParams);
       if(!validate(t,vals)) return;
       const spec=t.build(vals);
+      // 旋转：UI 覆盖模板内置默认（当前样式默认 180°，其余 0°）
+      if(curParams.rotation_deg!==undefined) spec.rotation_deg = curParams.rotation_deg;
+      // 自定义尺寸提示（如边宽/星径已按比例调整，可能不符备案规范）
+      const note=$("tplNote");
+      note.textContent = spec.note||"";
+      note.style.display = spec.note?"block":"none";
       const svg=buildSVG(spec,t.title);
       $("preview").innerHTML = svg;
       $("preview").dataset.svg = svg;
@@ -659,6 +914,75 @@ if (typeof document !== "undefined") {
       runPreset(lastPreset, ink);
       toast("已套用 "+ink+" 到「"+PRESETS[lastPreset].title+"」");
     };
+
+    /* ================= 旋转控制 ================= */
+    function refreshRotReadout(){ const el=$("rotVal"); if(el) el.textContent = ((curParams.rotation_deg||0)%360)+"°"; }
+    function setRotation(deg){ curParams.rotation_deg = ((deg%360)+360)%360; refreshRotReadout(); render(); }
+    document.querySelectorAll('#rotCtl button[data-rot]').forEach(b=>{
+      b.onclick = ()=> setRotation(parseInt(b.dataset.rot,10));
+    });
+
+    /* ================= 条件字段显示（showWhen） ================= */
+    function refreshConditional(){
+      document.querySelectorAll('#form .field').forEach(f=>{
+        const sw=f.dataset.showWhen; if(!sw) return;
+        const eq=sw.indexOf('=='); if(eq<0) return;
+        const k=sw.slice(0,eq).trim(), v=sw.slice(eq+2).trim();
+        f.style.display = (String(curParams[k]||'').trim()===v) ? '' : 'none';
+      });
+    }
+
+    /* ================= 我的模板（自定义，localStorage） ================= */
+    const CT_KEY = "zm_custom_templates";
+    function loadCustomTpls(){ try{ const a=JSON.parse(localStorage.getItem(CT_KEY)); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+    function saveCustomTpls(arr){ try{ localStorage.setItem(CT_KEY, JSON.stringify(arr)); }catch(e){} }
+    function renderCustomList(){
+      const box=$("customList"); if(!box) return; box.innerHTML="";
+      const arr=loadCustomTpls();
+      if(arr.length===0){ box.innerHTML='<span class="hint">暂无自定义模板。配置好参数后点「另存为我的模板」。</span>'; return; }
+      for(const c of arr){
+        const d=document.createElement("div"); d.className="p";
+        d.innerHTML=`<b>${esc(c.name)}</b><div class="hint">${TEMPLATES[c.template]?TEMPLATES[c.template].title:c.template}</div>`;
+        d.onclick=()=>loadCustomTpl(c.name);
+        const del=document.createElement("span"); del.textContent="✕"; del.title="删除";
+        del.style.cssText="float:right;color:#b45309;cursor:pointer;font-weight:700";
+        del.onclick=(e)=>{ e.stopPropagation(); delCustomTpl(c.name); };
+        d.appendChild(del);
+        box.appendChild(d);
+      }
+    }
+    function saveCustomTpl(){
+      const name=window.prompt("给这个自定义模板起个名字：","我的印章");
+      if(!name) return;
+      const arr=loadCustomTpls();
+      if(arr.some(c=>c.name===name)){ if(!window.confirm(`已存在「${name}」，覆盖？`)) return; }
+      const entry={name:name, template:curTpl, params:Object.assign({},curParams), title:TEMPLATES[curTpl].title};
+      const idx=arr.findIndex(c=>c.name===name);
+      if(idx>=0) arr[idx]=entry; else arr.push(entry);
+      saveCustomTpls(arr); renderCustomList(); toast("已保存自定义模板："+name);
+    }
+    function loadCustomTpl(name){
+      const arr=loadCustomTpls(); const c=arr.find(x=>x.name===name); if(!c) return;
+      if(!TEMPLATES[c.template]){ toast("基础模板已不存在"); return; }
+      selectTpl(c.template);                 // 重建表单（curParams 置默认）
+      const loaded=Object.assign({}, c.params);
+      for(const ps of TEMPLATES[c.template].params){
+        const el=document.querySelector(`#form [data-name="${ps.name}"]`);
+        if(el) el.value=(loaded[ps.name]!==undefined)?loaded[ps.name]:"";
+      }
+      curParams=loaded;                       // 覆盖为保存参数（含 rotation_deg）
+      refreshConditional();
+      const ink=curParams.ink||"#B01F24"; $("inkColor").value=ink; $("inkHex").value=ink;
+      refreshRotReadout();
+      render();
+      toast("已加载自定义模板："+name);
+    }
+    function delCustomTpl(name){
+      let arr=loadCustomTpls(); arr=arr.filter(c=>c.name!==name);
+      saveCustomTpls(arr); renderCustomList(); toast("已删除："+name);
+    }
+    $("saveTpl").onclick=saveCustomTpl;
+    renderCustomList();
 
     selectTpl(curTpl);
   });

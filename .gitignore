@@ -27,6 +27,11 @@ seals_out/
 _sample*/
 seals_test_*/
 
+# Dev debug render dirs (regenerable)
+_baseline/
+_standard_check/
+_check/
+
 # Temporary helper scripts (one-off renders/comparisons)
 make_seals.py
 generate_private_seal_extras.py
