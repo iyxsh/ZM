@@ -374,7 +374,8 @@ function arcEven(text, rx, ry, cx, cy, span=150, center=0, direction=1, rotOffse
   return out;
 }
 
-function starPts(cx, cy, Rout, orientation="down", offsetY=0){
+function starPts(cx, cy, Rout, orientation="up", offsetY=0){
+  // 统一基准：orientation 缺省="up"（顶点朝上）；"down" 仅作引擎兜底
   const base=Math.PI/2 + (orientation==="up"?0:Math.PI);
   const pts=[];
   const cyEff = cy - offsetY;
@@ -419,7 +420,7 @@ function buildSVG(spec, title){
     }
     if(spec.star){
       const st=spec.star, rp=st.diameter_mm*PPM/2;
-      const d="M "+starPts(cx,cy,rp,st.orientation||"down", starOff).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
+      const d="M "+starPts(cx,cy,rp,st.orientation||"up", starOff).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
       e.push(`<path d="${d}" fill="${ink}"/>`);
     }
   } else if(spec.shape==="ellipse"){
@@ -449,7 +450,7 @@ function buildSVG(spec, title){
     }
     if(spec.star){
       const st=spec.star, rp=st.diameter_mm*PPM/2;
-      const d="M "+starPts(cx,cy,rp,st.orientation||"down", starOff).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
+      const d="M "+starPts(cx,cy,rp,st.orientation||"up", starOff).map(p=>F(p[0])+","+F(p[1])).join(" L ")+" Z";
       e.push(`<path d="${d}" fill="${ink}"/>`);
     }
   } else { // square
@@ -486,7 +487,7 @@ const CONTEXT = {
   tax:"91411500MAEL6TU98U", name:"李范", stamp:"印",
   invoice_bottom:"发票专用章", contract_bottom:"合同专用章", finance_bottom:"财务专用章"
 };
-const _star = (d, ori)=>({diameter_mm:d, orientation:ori||"down"});
+const _star = (d, ori)=>({diameter_mm:d, orientation:ori||"up"});   // 统一基准：顶点朝上
 // 弧排字高自适应（与 Python templates.py 同步）：按可用弧长/字符数收缩，避免长名重叠
 function _perimEllipse(rx, ry){ const a=Math.max(rx,ry), b=Math.min(rx,ry); if(b<=0) return 0; const h=Math.pow((a-b)/(a+b),2); return Math.PI*(a+b)*(1+3*h/(10+Math.sqrt(4-3*h))); }
 function _fitFont(n, baseFs, arcMm){ n=Math.max(1,n); return +(Math.min(baseFs, arcMm/n*0.92)).toFixed(2); }
@@ -540,21 +541,21 @@ function _squareCells(chars, deriv, font, ratio){
 
 function current_official(p){ const s=42,b=1.2,ink=p.ink||"#A93233",Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"song",star:_star(2*0.295*Rb),separators:[0.355,0.600],arcs:[
   {text:p.company,r_ratio:0.750,font_size_mm:0.170*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
-  {text:p.number,r_ratio:0.470,font_size_mm:0.100*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}],rotation_deg:180}; }
+  {text:p.number,r_ratio:0.470,font_size_mm:0.100*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}]}; }
 function _curSpec(p,s,b,ink,sn){ const Rb=s/2-b/2; return {shape:"circle",size_mm:s,border_mm:b,ink,font:"song",star:_star(2*0.240*Rb),separators:[0.300,0.445,0.650],arcs:[
   {text:sn,r_ratio:0.775,font_size_mm:0.165*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
   {text:p.company,r_ratio:0.545,font_size_mm:0.135*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
-  {text:p.number,r_ratio:0.360,font_size_mm:0.095*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}],rotation_deg:180}; }
+  {text:p.number,r_ratio:0.360,font_size_mm:0.095*Rb,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"}]}; }
 function current_contract(p){ return _curSpec(p,42,1.2,p.ink||"#C03837",p.contract_bottom||"合同专用章"); }
 function current_finance(p){ return _curSpec(p,38,1.1,p.ink||"#A93333",p.finance_bottom||"财务专用章"); }
 function current_invoice(p){ const W=40,H=30,b=1.0,ink=p.ink||"#D23938",Ry_in=H/2-b-0.018*(H/2); return {shape:"ellipse",size_mm:W,size_mm_h:H,border_mm:b,ink,font:"song",separators:[((0.850+0.585)/2),((0.585+0.400)/2)],arcs:[
   {text:p.invoice_bottom||"发票专用章",r_ratio:0.850,font_size_mm:0.260*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
   {text:p.company,r_ratio:0.585,font_size_mm:0.190*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"song"},
-  {text:p.tax,r_ratio:0.400,font_size_mm:0.132*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"arial"}],rotation_deg:180}; }
+  {text:p.tax,r_ratio:0.400,font_size_mm:0.132*Ry_in,arc:"full",head_space:1,tail_space:1,seam_deg:180,font:"arial"}]}; }
 function current_private(p){ const name=p.name||"李范"; return {shape:"square",size_mm:20,border_mm:1.0,ink:p.ink||"#BC0F11",font:"kai",cells:[
   {text:p.stamp||"印",x:0.30,y:0.50,size:0.60,rot:0,font:"kai"},
   {text:name[0]||"",x:0.72,y:0.25,size:0.42,rot:0,font:"kai"},
-  {text:name[1]||"",x:0.72,y:0.75,size:0.42,rot:0,font:"kai"}],rotation_deg:0}; }
+  {text:name[1]||"",x:0.72,y:0.75,size:0.42,rot:0,font:"kai"}]}; }
 
 function official_round(p){
   const size=parseFloat(p.size_mm===undefined||String(p.size_mm)==="custom"?42:p.size_mm);
@@ -652,7 +653,7 @@ function generic_round(p){
     if(p.number) arcs.push({text:p.number,r_ratio:0.46,font_size_mm:parseFloat(p.fs_code||d.code_fs_mm),arc:"bottom",span_deg:150,center_deg:180,font:"arial"});
   }
   // 实物图风格：无内部细环，单层外框 + 五角星朝上
-  return {shape:"circle",size_mm:size,border_mm:border,ink:p.ink||"#B01F24",font:"song",star,star_shift_mm:0.5,separators:[],arcs,note:d.hint,rotation_deg:180};
+  return {shape:"circle",size_mm:size,border_mm:border,ink:p.ink||"#B01F24",font:"song",star,star_shift_mm:0.5,separators:[],arcs,note:d.hint};
 }
 function generic_square(p){
   const size = (p.size_mode==="自定义(mm)") ? parseFloat(p.size_custom||20) : parseFloat(String(p.size_mode).match(/[\d.]+/)[0]);
@@ -683,20 +684,19 @@ function generic_ellipse(p){
   out.arcs=arcs;
   if(p.tax) out.center_text={text:p.tax,font_size_mm:parseFloat(p.fs_code||d.code_fs_mm),font:d.code_font};
   out.note=d.hint;
-  out.rotation_deg=180;
   return out;
 }
 
 const TEMPLATES = {
-  current_official:{title:"单位公章（当前样式）",category:"当前样式",build:current_official,desc:"复刻原项目公章外观：圆⌀42，名称+13位编码双环，五角星。",standard:"保留模板：原 extract_seals.py 外观",
+  current_official:{title:"单位公章（当前样式）",category:"当前样式",build:current_official,desc:"复刻原项目公章外观：圆⌀42，名称+13位编码双环，五角星（顶点朝上）；保留内部细环；默认无旋转。",standard:"保留模板：原 extract_seals.py 外观（内部细环保留）",
     params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$"},{name:"ink",label:"印泥色",kind:"text",default:"#A93233"}]},
-  current_contract:{title:"合同专用章（当前样式）",category:"当前样式",build:current_contract,desc:"复刻原项目合同章：圆⌀42，合同专用章外环+名称+编码。",standard:"保留模板：原 extract_seals.py 外观",
+  current_contract:{title:"合同专用章（当前样式）",category:"当前样式",build:current_contract,desc:"复刻原项目合同章：圆⌀42，合同专用章外环+名称+编码，五角星（顶点朝上）；保留内部细环；默认无旋转。",standard:"保留模板：原 extract_seals.py 外观",
     params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$"},{name:"contract_bottom",label:"专用章名",kind:"text",default:"合同专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#C03837"}]},
-  current_finance:{title:"财务专用章（当前样式）",category:"当前样式",build:current_finance,desc:"复刻原项目财务章：圆⌀38，财务专用章外环+名称+编码。",standard:"保留模板：原 extract_seals.py 外观",
+  current_finance:{title:"财务专用章（当前样式）",category:"当前样式",build:current_finance,desc:"复刻原项目财务章：圆⌀38，财务专用章外环+名称+编码，五角星（顶点朝上）；保留内部细环；默认无旋转。",standard:"保留模板：原 extract_seals.py 外观",
     params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"number",label:"13位备案编码",kind:"text",default:CONTEXT.number,pattern:"^\\d{13}$"},{name:"finance_bottom",label:"专用章名",kind:"text",default:"财务专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#A93333"}]},
-  current_invoice:{title:"发票专用章（当前样式）",category:"当前样式",build:current_invoice,desc:"复刻原项目发票章：椭圆40×30，发票专用章外环+名称+税号。",standard:"保留模板：原 extract_seals.py 外观",
+  current_invoice:{title:"发票专用章（当前样式）",category:"当前样式",build:current_invoice,desc:"复刻原项目发票章：椭圆40×30，发票专用章外环+名称+税号；保留内部细环；默认无旋转。",standard:"保留模板：原 extract_seals.py 外观",
     params:[{name:"company",label:"单位名称",kind:"text",default:CONTEXT.company},{name:"tax",label:"18位税号",kind:"text",default:CONTEXT.tax,pattern:"^[0-9A-Z]{18}$"},{name:"invoice_bottom",label:"专用章名",kind:"text",default:"发票专用章"},{name:"ink",label:"印泥色",kind:"text",default:"#D23938"}]},
-  current_private:{title:"法定代表人名章（当前样式）",category:"当前样式",build:current_private,desc:"复刻原项目私章：方20²，印主字+姓名款识(L形)。",standard:"保留模板：原 extract_seals.py 外观",
+  current_private:{title:"法定代表人名章（当前样式）",category:"当前样式",build:current_private,desc:"复刻原项目私章：方20²，印主字+姓名款识(L形)；默认无旋转。",standard:"保留模板：原 extract_seals.py 外观",
     params:[{name:"name",label:"姓名",kind:"text",default:CONTEXT.name},{name:"stamp",label:"主字",kind:"text",default:"印"},{name:"ink",label:"印泥色",kind:"text",default:"#BC0F11"}]},
   official_round:{title:"单位公章（国标）",category:"国标模板",build:official_round,desc:"圆⌀45/42/40mm 3 档可选，名称上半弧（字高按弧长最大化）+13位编码下弧（自左向右、直立）+五角星（顶点朝上、上移0.5mm）；单层外框、无内部细环。",standard:"[1]国发〔1999〕25号；[3]GA 241 / DB11T 918",
     params:[

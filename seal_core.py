@@ -12,7 +12,7 @@ spec 结构（均由 templates.py 解析生成，引擎不做业务假设）：
   "border_mm": float,          # 边框宽度
   "ink": "#RRGGBB",            # 印泥色
   "font": "song",              # 默认字体标签: song/fangsong/kai/arial
-  "star": None | {"diameter_mm": float, "orientation": "up"|"down"},
+  "star": None | {"diameter_mm": float, "orientation": "up"|"down"},  # 统一基准=up（顶点朝上）
   "separators": [float,...],   # 分隔细环半径比(圆:×Rb; 椭圆:×Ry内)  # 国标实物图无内部细环
   "outer_extra_rings": [float,...],  # 外侧防伪细环（相对外画布边缘 R/Rx/Ry），形成"防伪双线"效果
   "arcs": [                    # 弧形文字环(自外向内排列)
@@ -254,9 +254,12 @@ def arc_even(text, rx, ry, cx, cy, span_deg=150.0, center_deg=0.0, direction=1, 
     return out
 
 
-def star_pts(cx, cy, Rout, orientation="down", offset_y=0.0):
-    """标准五角星 10 顶点。orientation='down' 顶点朝下(国标公章), 'up' 朝上。
+def star_pts(cx, cy, Rout, orientation="up", offset_y=0.0):
+    """标准五角星 10 顶点。
+
+    **统一基准**：`orientation="up"` 顶点朝上（所有模板族默认）；`"down"` 仅作引擎兜底。
     offset_y>0 时星整体向上偏移 offset_y 像素（国标 ⌀42/45/40 星上移 0.5mm）。
+    旋转由 spec["rotation_deg"] 统一控制（模板默认 0°，故默认即朝上）。
     """
     base = math.pi / 2 + (0 if orientation == "up" else math.pi)
     pts = []
@@ -380,7 +383,7 @@ def build_svg(spec, title="印章"):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "down"), (spec.get("star_shift_mm") or 0) * PPM)) + " Z"
+            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM)) + " Z"
             e.append(f'<path d="{d}" fill="{ink}"/>')
 
     elif spec["shape"] == "ellipse":
@@ -433,7 +436,7 @@ def build_svg(spec, title="印章"):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "down"), (spec.get("star_shift_mm") or 0) * PPM)) + " Z"
+            d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM)) + " Z"
             e.append(f'<path d="{d}" fill="{ink}"/>')
 
     else:  # square
@@ -542,7 +545,7 @@ def build_png(spec):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "down"), (spec.get("star_shift_mm") or 0) * PPM), fill=ink)
+            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM), fill=ink)
 
     elif spec["shape"] == "ellipse":
         Rx_in, Ry_in = g["Rx_in"], g["Ry_in"]
@@ -587,7 +590,7 @@ def build_png(spec):
         if spec.get("star"):
             st = spec["star"]
             rp = st["diameter_mm"] * PPM / 2.0
-            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "down"), (spec.get("star_shift_mm") or 0) * PPM), fill=ink)
+            d.polygon(star_pts(cx, cy, rp, st.get("orientation", "up"), (spec.get("star_shift_mm") or 0) * PPM), fill=ink)
 
     else:  # square
         S = g["S"]

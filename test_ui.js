@@ -137,10 +137,10 @@ chk('初始渲染 current_official', () => {
   return null;
 });
 
-// 2. 旋转：当前样式默认 180°，且 SVG 含 rotate(180
-chk('当前样式默认旋转 180°', () => {
-  if ($('rotVal').textContent !== '180°') return '读数应为180°，实为 ' + $('rotVal').textContent;
-  if (!$('preview').dataset.svg.includes('rotate(180')) return 'SVG 未应用旋转';
+// 2. 统一基准：默认无旋转（0°）+ 不套整体旋转；五角星默认顶点朝上（引擎层校验）
+chk('统一基准：默认 0°（无整体旋转，星朝上）', () => {
+  if ($('rotVal').textContent !== '0°') return '读数应为0°，实为 ' + $('rotVal').textContent;
+  if ($('preview').dataset.svg.includes('<g transform="rotate(')) return '默认不应套整体旋转变换';
   return null;
 });
 chk('点击旋转按钮生效（下载与预览一致）', () => {

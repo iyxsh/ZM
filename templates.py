@@ -4,7 +4,7 @@
 模板分组：
   A) 当前样式（保留为可选模板，不丢）：current_official / current_contract /
      current_finance / current_invoice / current_private —— 复刻原 extract_seals.py 外观，
-     默认 rotation_deg=180（与原图盖章方向一致）。
+     内部细环（separators）保留；旋转统一基准 0°（与国标/通用/自定义一致）。
   B) 国标准确模板（依据联网调研的规范）：
      - official_round   单位公章       圆⌀45/42/40 三档 + 270°名称环 + 1.2mm Arial 编码下弧 + 星上移0.5mm
      - contract_round   合同专用章     圆⌀42 + 星 + 横排「合同专用章」
@@ -175,8 +175,13 @@ CONTEXT = {
 }
 
 
-def _star(diameter_mm, orientation="down"):
-    """五角星：orientation='up' 顶点朝上（国标/实物图标准），'down' 顶点朝下（保留旧样式）。"""
+def _star(diameter_mm, orientation="up"):
+    """五角星。
+
+    **统一基准**：顶点朝上（`orientation="up"`）。所有模板族（当前样式/国标/通用/自定义）
+    共用同一基准，默认（无旋转）时五角星一律朝上；`orientation="down"` 仅保留作引擎兜底，
+    模板层不再使用。旋转由 spec 的 `rotation_deg` 统一控制（模板默认 0°）。
+    """
     return {"diameter_mm": diameter_mm, "orientation": orientation}
 
 
@@ -206,7 +211,8 @@ def _resolve_size(p, shape, key="size_mm", key_h="size_mm_h"):
 
 
 # ===========================================================================
-# A) 当前样式（复刻 extract_seals.py 几何比例；默认 rotation_deg=180）
+# A) 当前样式（复刻 extract_seals.py 几何比例）
+#    统一基准：内部细环（separators）保留；五角星顶点朝上；默认无旋转（0°）。
 # ===========================================================================
 def current_official(p):
     size, border = 42.0, 1.2
@@ -222,7 +228,6 @@ def current_official(p):
             {"text": p["number"], "r_ratio": 0.470, "font_size_mm": 0.100 * Rb, "arc": "full",
              "head_space": 1, "tail_space": 1, "seam_deg": 180, "font": "song"},
         ],
-        "rotation_deg": 180,
     }
 
 
@@ -240,7 +245,6 @@ def _current_with_spec(p, size, border, ink, spec_name):
             {"text": p["number"], "r_ratio": 0.360, "font_size_mm": 0.095 * Rb, "arc": "full",
              "head_space": 1, "tail_space": 1, "seam_deg": 180, "font": "song"},
         ],
-        "rotation_deg": 180,
     }
 
 
@@ -267,7 +271,6 @@ def current_invoice(p):
             {"text": p["tax"], "r_ratio": 0.400, "font_size_mm": 0.132 * Ry_in, "arc": "full",
              "head_space": 1, "tail_space": 1, "seam_deg": 180, "font": "arial"},
         ],
-        "rotation_deg": 180,
     }
 
 
@@ -275,7 +278,7 @@ def current_private(p):
     """法定代表人名章（当前样式）。
 
     布局参考 default.jpg + 用户要求：
-      - 默认旋转 0°（盖正方向）
+      - 统一基准：默认无旋转（0°）
       - "印" 居中偏左（x=0.30），size=0.60（更大）
       - 姓名两字 size=0.42，y=0.25/0.75 贴近上下内边框
     """
@@ -287,7 +290,6 @@ def current_private(p):
             {"text": name[0] if name else "",  "x": 0.72, "y": 0.25, "size": 0.42, "rot": 0, "font": "kai"},
             {"text": name[1] if len(name) > 1 else "", "x": 0.72, "y": 0.75, "size": 0.42, "rot": 0, "font": "kai"},
         ],
-        "rotation_deg": 0,
     }
 
 
@@ -327,7 +329,7 @@ def official_round(p):
 
     return {
         "shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": ink, "font": name_font,
-        "star": _star(star_d_mm, "up"), "star_shift_mm": star_shift,
+        "star": _star(star_d_mm), "star_shift_mm": star_shift,
         # 国标实物图：无内部细环（separators 为空），单层外框 + 五角星朝上
         "separators": [],
         "arcs": arcs,
@@ -366,7 +368,7 @@ def contract_round(p):
         arcs.append(ca)
     return {
         "shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": ink, "font": "song",
-        "star": _star(star_d_mm, "up"), "star_shift_mm": star_shift,
+        "star": _star(star_d_mm), "star_shift_mm": star_shift,
         # 国标实物图：无内部细环
         "separators": [],
         "arcs": arcs,
@@ -405,7 +407,7 @@ def finance_round(p):
     return {
         "shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": ink, "font": "kai",
         # 中央五角星（顶点朝上）+ 单层外框、无内部细环
-        "star": _star(star_d_mm, "up"), "star_shift_mm": star_shift,
+        "star": _star(star_d_mm), "star_shift_mm": star_shift,
         "separators": [],
         "arcs": arcs,
     }
@@ -498,7 +500,7 @@ def generic_round(p):
     border_mm = float(p.get("border_mm", deriv["border_mm"]))
     Rb = size / 2 - border_mm / 2
     star_d_mm = float(p.get("star_d_mm", deriv["star_d_mm"]))
-    star = _star(star_d_mm, "up") if p.get("star", True) else None
+    star = _star(star_d_mm) if p.get("star", True) else None
     name_fs_mm = float(p.get("fs_name", deriv["name_fs_mm"]))
     code_fs_mm = float(p.get("fs_code", deriv["code_fs_mm"]))
     spec_name = p.get("spec_name", "")
@@ -527,10 +529,9 @@ def generic_round(p):
             arcs.append({"text": p["number"], "r_ratio": 0.46, "font_size_mm": code_fs_mm,
                          "arc": "bottom", "span_deg": 150, "center_deg": 180, "font": "arial"})
 
-    # 实物图风格：无内部细环，单层外框 + 五角星朝上
+    # 实物图风格：无内部细环，单层外框 + 五角星朝上（统一基准，默认无旋转）
     return {"shape": "circle", "size_mm": size, "border_mm": border_mm, "ink": p.get("ink", "#B01F24"),
-            "font": "song", "star": star, "star_shift_mm": 0.5, "separators": [], "arcs": arcs,
-            "rotation_deg": 180}
+            "font": "song", "star": star, "star_shift_mm": 0.5, "separators": [], "arcs": arcs}
 
 
 def generic_square(p):
@@ -559,7 +560,7 @@ def generic_square(p):
 
 
 def generic_ellipse(p):
-    """通用椭圆章：40×30 国标 / 自定义（长轴30~50/短轴22~35）。默认 180°。"""
+    """通用椭圆章：40×30 国标 / 自定义（长轴30~50/短轴22~35）。统一基准：默认无旋转。"""
     size, size_h, deriv, hint = _resolve_size(p, "ellipse")
     border_mm = float(p.get("border_mm", deriv["border_mm"]))
     code_fs_mm = float(p.get("fs_code", deriv["code_fs_mm"]))
@@ -571,7 +572,7 @@ def generic_ellipse(p):
     out = {"shape": "ellipse", "size_mm": size, "size_mm_h": size_h, "border_mm": border_mm,
            "ink": ink, "font": deriv["name_font"],
            # 实物图风格：单层外框，无内部圈线
-           "separators": [], "rotation_deg": 180}
+           "separators": []}
     arcs = []
     n_name = len(p.get("company", ""))
     rx_mm = size / 2 - border_mm / 2
@@ -588,7 +589,6 @@ def generic_ellipse(p):
     if tax:
         out["center_text"] = {"text": tax, "font_size_mm": code_fs_mm, "font": deriv["code_font"]}
     out["note"] = hint
-    out["rotation_deg"] = 180
     return out
 
 
@@ -607,8 +607,8 @@ TEMPLATES = {
     # ---- 当前样式 ----
     "current_official": dict(
         title="单位公章（当前样式）", category="当前样式", build=current_official,
-        desc="复刻原项目公章外观：圆⌀42，名称+13位编码双环，五角星；默认旋转 180°。",
-        standard="保留模板：原 extract_seals.py 外观（旋转 180° 与原图盖章方向一致）",
+        desc="复刻原项目公章外观：圆⌀42，名称+13位编码双环，五角星（顶点朝上）；保留内部细环；默认无旋转。",
+        standard="保留模板：原 extract_seals.py 外观（内部细环保留）",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
             {"name": "number",  "label": "13位备案编码", "kind": "text", "default": CONTEXT["number"],
@@ -617,7 +617,7 @@ TEMPLATES = {
         ]),
     "current_contract": dict(
         title="合同专用章（当前样式）", category="当前样式", build=current_contract,
-        desc="复刻原项目合同章：圆⌀42，合同专用章外环+名称+编码；默认旋转 180°。",
+        desc="复刻原项目合同章：圆⌀42，合同专用章外环+名称+编码，五角星（顶点朝上）；保留内部细环；默认无旋转。",
         standard="保留模板：原 extract_seals.py 外观",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
@@ -628,7 +628,7 @@ TEMPLATES = {
         ]),
     "current_finance": dict(
         title="财务专用章（当前样式）", category="当前样式", build=current_finance,
-        desc="复刻原项目财务章：圆⌀38，财务专用章外环+名称+编码；默认旋转 180°。",
+        desc="复刻原项目财务章：圆⌀38，财务专用章外环+名称+编码，五角星（顶点朝上）；保留内部细环；默认无旋转。",
         standard="保留模板：原 extract_seals.py 外观",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
@@ -639,7 +639,7 @@ TEMPLATES = {
         ]),
     "current_invoice": dict(
         title="发票专用章（当前样式）", category="当前样式", build=current_invoice,
-        desc="复刻原项目发票章：椭圆40×30，发票专用章外环+名称+税号；默认旋转 180°。",
+        desc="复刻原项目发票章：椭圆40×30，发票专用章外环+名称+税号；保留内部细环；默认无旋转。",
         standard="保留模板：原 extract_seals.py 外观",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
@@ -650,7 +650,7 @@ TEMPLATES = {
         ]),
     "current_private": dict(
         title="法定代表人名章（当前样式）", category="当前样式", build=current_private,
-        desc="复刻原项目私章：方20²，印主字+姓名款识(L形)；默认旋转 180°。",
+        desc="复刻原项目私章：方20²，印主字+姓名款识(L形)；默认无旋转。",
         standard="保留模板：原 extract_seals.py 外观",
         params=[
             {"name": "name",  "label": "姓名", "kind": "text", "default": CONTEXT["name"]},
@@ -676,7 +676,7 @@ TEMPLATES = {
         ]),
     "contract_round": dict(
         title="合同专用章（国标）", category="国标模板", build=contract_round,
-        desc="圆⌀42，五角星顶点朝上（无内部细环），单位名称上半弧 + 横排「合同专用章」+ 13位编码下弧。",
+        desc="圆⌀42，五角星顶点朝上（无内部细环），单位名称上半弧 + 底部内层弧排「合同专用章」+ 13位编码下弧。",
         standard="[3]伊春/横峰公告 + [1]国发〔1999〕25号",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
@@ -687,7 +687,7 @@ TEMPLATES = {
         ]),
     "finance_round": dict(
         title="财务专用章（圆·国标）", category="国标模板", build=finance_round,
-        desc="圆⌀38，楷体，中央五角星（顶点朝上），单位名称上半弧 + 横排「财务专用章」+ 13位编码下弧。",
+        desc="圆⌀38，楷体，中央五角星（顶点朝上），单位名称上半弧 + 底部内层弧排「财务专用章」+ 13位编码下弧。",
         standard="[3]横峰/万年/新邵公告：⌀38/楷体/中央五角星/下弧编码",
         params=[
             {"name": "company", "label": "单位名称", "kind": "text", "default": CONTEXT["company"]},
@@ -810,7 +810,7 @@ TEMPLATES = {
 PRESETS = {
     "current": dict(
         title="当前样式全套（5枚）",
-        desc="复刻原项目：公章/合同/财务/发票/私章，使用默认企业上下文（旋转 180°）。",
+        desc="复刻原项目：公章/合同/财务/发票/私章，使用默认企业上下文（统一基准：默认无旋转、五角星朝上）。",
         items=[
             ("current_official", {"company": CONTEXT["company"], "number": CONTEXT["number"]}),
             ("current_contract", {"company": CONTEXT["company"], "number": CONTEXT["number"], "contract_bottom": "合同专用章"}),
@@ -820,7 +820,7 @@ PRESETS = {
         ]),
     "standard_company": dict(
         title="国标准确全套（5枚）",
-        desc="单位公章/合同/财务(圆)/发票/法人章，按调研规范尺寸（旋转 0°）。",
+        desc="单位公章/合同/财务(圆)/发票/法人章，按调研规范尺寸（统一基准：默认无旋转、五角星朝上）。",
         items=[
             ("official_round",   {"company": CONTEXT["company"], "number": CONTEXT["number"]}),
             ("contract_round",   {"company": CONTEXT["company"]}),
