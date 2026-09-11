@@ -1,7 +1,7 @@
 # ==========================================================================
 # 本文件由 scripts/gen-gitlab-ci.py 自动生成 —— 【禁止手工编辑】
 # 修改构建矩阵：改 config/targets.yml 后重跑 `python scripts/gen-gitlab-ci.py`
-# 生成时间：2026-09-10 16:44:27
+# 生成时间：2026-09-11 09:21:33
 # ==========================================================================
 #
 # 阶段设计（对齐 AstrologAsStar 与 GitLab CE 惯例）
@@ -82,12 +82,16 @@ default:
 
 # ---- 缓存：跨 job / 跨流水线复用 Rust 工具链与 cargo 依赖 ----
 # 说明：AstrologAsStar 用预构建 builder 镜像省去安装；ZZM P0 无本地 Docker 环境，
-#       故改用 GitLab cache 复用最重的两件：Rust 工具链(~/.rustup) 与 crate 缓存(~/.cargo)。
+#       故改用 GitLab cache 复用三件：Rust 工具链(~/.rustup)、crate 缓存(~/.cargo)、
+#       已编译产物(src-tauri/target/)。runner 为本地 cache（不依赖共享缓存服务器），
+#       故 target/ 跨流水线落盘是免费的——首次成功构建后，后续流水线为增量编译。
+#       注：cache 默认 when=on_success，构建失败不会写回半成品 target/，不会污染缓存。
 .cache_rust: &cache_rust
   key: "zzm-rust-$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/cargo/
     - .cache/rustup/
+    - src-tauri/target/
   policy: pull-push
 
 # ============================================================
@@ -101,6 +105,9 @@ default:
   image: ${TARGET_IMAGE}
   cache: *cache_rust
   before_script:
+    # 镜像可能没有 bash（如 alpine）：先用 POSIX sh 引导安装 bash，再跑 ci-setup.sh。
+    # 否则 web 等 alpine 目标会在 `bash scripts/...` 处直接失败。
+    - command -v bash >/dev/null 2>&1 || (command -v apk >/dev/null 2>&1 && apk add --no-cache bash >/dev/null 2>&1) || (command -v apt-get >/dev/null 2>&1 && (apt-get update -qq && apt-get install -y -qq bash) >/dev/null 2>&1)
     - bash scripts/ci-setup.sh
   script:
     - bash scripts/build-target.sh
@@ -373,7 +380,11 @@ verify_prod_web:
   stage: verify
   image: node:22-alpine
   before_script:
+    # node:22-alpine 自带 node；需补 python3 + Pillow（Python 引擎 seal_core 顶层 import PIL）
+    # + numpy（渲染路径惰性 import）。先确保 python3，再按需装 Pillow/numpy（apk 优先，失败回退 pip）。
     - apk add --no-cache python3 bash >/dev/null 2>&1 || true
+    - python3 -c "import PIL" 2>/dev/null || apk add --no-cache py3-pillow >/dev/null 2>&1 || python3 -m pip install --break-system-packages --quiet pillow >/dev/null 2>&1 || true
+    - python3 -c "import numpy" 2>/dev/null || apk add --no-cache py3-numpy >/dev/null 2>&1 || python3 -m pip install --break-system-packages --quiet numpy >/dev/null 2>&1 || true
   script:
     - |
       set -e

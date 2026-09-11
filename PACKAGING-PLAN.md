@@ -431,3 +431,21 @@ RUN rustup target add x86_64-pc-windows-msvc \
 - 影响是**控制台缺少若干尺寸/字号微调控件**（CLI 有、网页端没有）；
 - 当前 `dual_engine_check.py` 将其列为**告警**（硬门禁只卡渲染与注册表完整性），可加 `--strict-params` 升级为失败；
 - 建议单开一轮「通用模板参数统一」修复，届时以 `--strict-params` 作为验收标准。
+
+### 13.5 远程 runner 首跑（流水线 #68）失败 → 修复（2026-09-10）
+
+push `006b91d` 自动触发流水线 #68（prod 档，7 job），**三个 build/verify 失败**，已定位并修复：
+
+| job | 失败现象 | 根因 | 修复 |
+|---|---|---|---|
+| `build_prod_linux` | `cargo metadata: No such file or directory`（`tauri build` 找不到 cargo） | `ci-setup.sh` 在独立子进程内 `export PATH=$CARGO_HOME/bin:$PATH`，变更**不向**后续 `bash scripts/build-target.sh` 进程传播 | `build-target.sh` 开头重新挂 `CARGO_HOME/RUSTUP_HOME` 到 PATH（并兼容 `/opt/node/bin`） |
+| `build_prod_web` | `bash: not found`（`alpine:3.20` 镜像无 bash） | `.build_template` 的 `before_script` 直接 `bash scripts/ci-setup.sh` | before_script 先用 POSIX `sh` 引导 `apk add bash`（或 apt 兜底），再跑 `bash scripts/ci-setup.sh` |
+| `dual_engine_prod` | `No module named 'PIL'` | `node:22-alpine` 仅有 node，无 python3/Pillow；Python 引擎 `seal_core` 顶层 `import PIL` | dual_engine `before_script` 装 `python3`，并按需装 `Pillow`/`numpy`（apk `py3-pillow`/`py3-numpy` 优先，失败回退 `pip --break-system-packages`） |
+
+**附带修正（`build-target.sh`）**：
+- 补上 `PROFILE_DIR` 变量（`dev→debug` / 其他→`release`），`linux` 与 `windows` 的 `collect` 路径改为 `src-tauri/target/${PROFILE_DIR}/bundle` —— 否则 dev 档 `--debug` 产物落在 `target/debug/bundle` 却去 `target/release/bundle` 收集（原 diff 漏加此赋值，会静默收集失败）。
+- `gen_icons` 硬化：不再静默吞错；生成后断言 `src-tauri/icons/icon.png` 必须存在（tauri build 的硬前置），缺失则明确 `exit 1`。
+
+**缓存增强**：`cache_rust` 新增 `src-tauri/target/`（runner 为本地 cache，跨流水线免费落盘；`when=on_success` 保证失败不会写回半成品 target/）。首次成功构建后，后续流水线为增量编译，规避 2GB 单核 runner 的全量重编耗时。
+
+> 风险：首次 linux 全量 `cargo build` 在 2GB / 单核 runner 上可能逼近 1h 默认 job 超时或触发 OOM；若 #69 仍失败于耗时/内存，下策为在 n8n VM（有 docker）预烘焙依赖的 builder 镜像（见 §9）。

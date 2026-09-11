@@ -21,6 +21,14 @@
 # ============================================================
 set -euo pipefail
 
+# ---- 工具链 PATH ----
+# ci-setup.sh 在独立子进程内 export PATH=$CARGO_HOME/bin:$PATH，该变更不会向本进程传播；
+# 故此处重新挂上 Rust/Node 工具链，否则 `tauri build` 调用 cargo 时找不到命令（流水线 #68 实证）。
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+export PATH="$CARGO_HOME/bin:$RUSTUP_HOME/bin:$PATH"
+[ -x /opt/node/bin/node ] && export PATH="/opt/node/bin:$PATH"
+
 TARGET="${TARGET:?必须指定 TARGET}"
 TIER="${TIER:-prod}"
 PRODUCT="${PRODUCT:-zmseal}"
@@ -89,10 +97,11 @@ case "$TARGET" in
   # ----------------------------------------------------------
   linux)
     gen_icons
+    LB="src-tauri/target/${PROFILE_DIR}/bundle"
     ( cd src-tauri && $TAURI_CLI build $PROFILE_ARGS --bundles appimage,deb $TAURI_ARGS )
-    collect "src-tauri/target/release/bundle/appimage" "*.AppImage" "${NAME}.AppImage"
-    collect "src-tauri/target/release/bundle/appimage" "*.AppImage.tar.gz" "${NAME}.AppImage.tar.gz"
-    collect "src-tauri/target/release/bundle/deb"      "*.deb"      "${NAME}.deb"
+    collect "$LB/appimage" "*.AppImage"        "${NAME}.AppImage"
+    collect "$LB/appimage" "*.AppImage.tar.gz" "${NAME}.AppImage.tar.gz"
+    collect "$LB/deb"      "*.deb"             "${NAME}.deb"
     ;;
 
   # ----------------------------------------------------------
@@ -132,6 +141,7 @@ EOF
     fi
     gen_icons
     ( cd src-tauri && $TAURI_CLI android build --apk $PROFILE_ARGS $TAURI_ARGS )
+    # gradle 输出目录随构建类型变化：.../apk/<abi>/<buildType>/*.apk
     collect "src-tauri/gen/android/app/build/outputs/apk" "*.apk" "${NAME}.apk"
     ;;
 
@@ -143,7 +153,7 @@ EOF
     gen_icons
     ( cd src-tauri && $TAURI_CLI build $PROFILE_ARGS \
         --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis $TAURI_ARGS )
-    collect "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis" "*.exe" "${NAME}-setup.exe"
+    collect "src-tauri/target/x86_64-pc-windows-msvc/${PROFILE_DIR}/bundle/nsis" "*.exe" "${NAME}-setup.exe"
     ;;
 
   # ----------------------------------------------------------
