@@ -81,10 +81,10 @@ targets:
     pkg: apt
     apt:
       - openjdk-17-jdk
+      - curl
       - wget
       - unzip
       - file
-      - libwebkit2gtk-4.1-dev
       - build-essential
       - pkg-config
     cross: android

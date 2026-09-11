@@ -1,7 +1,7 @@
 # ==========================================================================
 # 本文件由 scripts/gen-gitlab-ci.py 自动生成 —— 【禁止手工编辑】
 # 修改构建矩阵：改 config/targets.yml 后重跑 `python scripts/gen-gitlab-ci.py`
-# 生成时间：2026-09-11 12:06:26
+# 生成时间：2026-09-11 12:39:24
 # ==========================================================================
 #
 # 阶段设计（对齐 AstrologAsStar 与 GitLab CE 惯例）
@@ -193,7 +193,7 @@ build_dev_android:
     TAURI_ARGS: "--target aarch64-linux-android"
     TARGET_IMAGE: "ubuntu:22.04"
     PKG: "apt"
-    APT_PKGS: "openjdk-17-jdk wget unzip file libwebkit2gtk-4.1-dev build-essential pkg-config"
+    APT_PKGS: "openjdk-17-jdk curl wget unzip file build-essential pkg-config"
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "dev"
@@ -269,7 +269,7 @@ build_test_android:
     TAURI_ARGS: "--target aarch64-linux-android"
     TARGET_IMAGE: "ubuntu:22.04"
     PKG: "apt"
-    APT_PKGS: "openjdk-17-jdk wget unzip file libwebkit2gtk-4.1-dev build-essential pkg-config"
+    APT_PKGS: "openjdk-17-jdk curl wget unzip file build-essential pkg-config"
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "test"
@@ -343,7 +343,7 @@ build_prod_android:
     TAURI_ARGS: "--target aarch64-linux-android"
     TARGET_IMAGE: "ubuntu:22.04"
     PKG: "apt"
-    APT_PKGS: "openjdk-17-jdk wget unzip file libwebkit2gtk-4.1-dev build-essential pkg-config"
+    APT_PKGS: "openjdk-17-jdk curl wget unzip file build-essential pkg-config"
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "prod"

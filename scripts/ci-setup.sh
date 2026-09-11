@@ -51,8 +51,9 @@ if [ -n "$APT_PKGS" ]; then
     done
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    # ca-certificates/xz-utils 是后续 curl 与 node tar 解包的前置，始终装上
-    apt-get install -y -qq --no-install-recommends ca-certificates xz-utils $APT_PKGS
+    # ca-certificates/xz-utils/curl/wget/unzip 是后续 rustup(curl)、node tar(xz-utils)、
+    # Android SDK(cmdline-tools 用 wget 下载、unzip 解包) 的前置，始终装上（镜像无关，避免缺工具 exit 127）
+    apt-get install -y -qq --no-install-recommends ca-certificates xz-utils curl wget unzip $APT_PKGS
     rm -rf /var/lib/apt/lists/*
   fi
 else
