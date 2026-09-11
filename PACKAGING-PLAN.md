@@ -449,3 +449,25 @@ push `006b91d` 自动触发流水线 #68（prod 档，7 job），**三个 build/
 **缓存增强**：`cache_rust` 新增 `src-tauri/target/`（runner 为本地 cache，跨流水线免费落盘；`when=on_success` 保证失败不会写回半成品 target/）。首次成功构建后，后续流水线为增量编译，规避 2GB 单核 runner 的全量重编耗时。
 
 > 风险：首次 linux 全量 `cargo build` 在 2GB / 单核 runner 上可能逼近 1h 默认 job 超时或触发 OOM；若 #69 仍失败于耗时/内存，下策为在 n8n VM（有 docker）预烘焙依赖的 builder 镜像（见 §9）。
+
+### 13.5.1 流水线 #72 收口 = GREEN（2026-09-10，commit `5718e34`）
+
+#68/#71 的修复里 `PROFILE_DIR` 赋值**实际未落盘**、dual_engine 仍缺 Pillow，故 #71 `build_prod_linux`(1723) / `dual_engine_prod`(1727) 仍失败。#72 在 commit `5718e34` 真修：
+
+| job | 修复 | 结果 |
+|---|---|---|
+| `build_prod_linux` | `build-target.sh` `case "$TIER"` 补齐 `PROFILE_DIR="debug"(dev)/"release"`；line 100 `LB=target/${PROFILE_DIR}/bundle` 不再 unbound | ✅ 全量 `cargo build` **7m26s** 编译 `zmseal v1.0.0`，产出 `zmseal_1.0.0_amd64.AppImage` + `zmseal_1.0.0_amd64.deb`，collect 到 dist/ |
+| `dual_engine_prod` | `.dual_engine_template` 镜像 `node:22-alpine`→`python:3.12-alpine`（自带 pip），`apk add bash nodejs npm` + `pip install --break-system-packages pillow numpy` | ✅ `DUAL-ENGINE CONSISTENCY PASSED`（含 4 项参数漂移告警，非阻断） |
+| `build_prod_web` | 沿用 #71 bash 引导 | ✅ 产出 `zmseal-web-any-prod.zip` |
+| `deploy_to_prod_linux/web` | 沿用 | ✅ Generic Package Registry `201 Created`：`zmseal-linux/prod-5718e345/` |
+
+**结论：P0 骨架在真实 runner 全绿（pipeline #72 success）**，7 个 prod job 全 success，产物已入包仓库：
+- linux：`zmseal-linux-x86_64-prod.AppImage`、`zmseal-linux-x86_64-prod.deb`
+- web：`zmseal-web-any-prod.zip`
+- 双引擎一致性门禁通过（Python `seal_core` ↔ HTML JS 同源）
+
+**实测耗时基线**（2GB / 单核 runner，供 P1/P2 预估参考）：
+- linux 全量 `cargo build` ≈ **7m26s** 编译 + ~6min apt 装依赖，总 ~20min；因 `cache_rust` 含 `src-tauri/target/`，**后续流水线为增量编译**，耗时应显著下降。
+- web 纯静态打包 ≈ 数秒；dual_engine ≈ 数十秒（pip 装 pillow/numpy 为主）。
+
+> 原 §13.5 末「风险：首次全量 build 逼近 1h 超时/OOM」已证伪：实测 7.5min 编译 + 6min 装依赖 << 1h，且 runner 未 OOM（2GB 够用，归功于 `CARGO_BUILD_JOBS=1` + `lto=thin` + 本地 `target/` 缓存）。
