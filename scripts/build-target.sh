@@ -70,8 +70,8 @@ export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"  # 2GB runner：强制单并发
 
 # tier -> 构建档
 case "$TIER" in
-  dev)  PROFILE_ARGS="--debug" ;;
-  *)    PROFILE_ARGS="" ;;
+  dev)  PROFILE_ARGS="--debug"; PROFILE_DIR="debug" ;;
+  *)    PROFILE_ARGS="";        PROFILE_DIR="release" ;;
 esac
 
 gen_icons() {

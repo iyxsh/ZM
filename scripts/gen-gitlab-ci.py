@@ -288,13 +288,13 @@ def dual_engine_job(cfg):
 # ============================================================
 .dual_engine_template:
   stage: verify
-  image: node:22-alpine
+  image: python:3.12-alpine
   before_script:
-    # node:22-alpine 自带 node；需补 python3 + Pillow（Python 引擎 seal_core 顶层 import PIL）
-    # + numpy（渲染路径惰性 import）。先确保 python3，再按需装 Pillow/numpy（apk 优先，失败回退 pip）。
-    - apk add --no-cache python3 bash >/dev/null 2>&1 || true
-    - python3 -c "import PIL" 2>/dev/null || apk add --no-cache py3-pillow >/dev/null 2>&1 || python3 -m pip install --break-system-packages --quiet pillow >/dev/null 2>&1 || true
-    - python3 -c "import numpy" 2>/dev/null || apk add --no-cache py3-numpy >/dev/null 2>&1 || python3 -m pip install --break-system-packages --quiet numpy >/dev/null 2>&1 || true
+    # Python 引擎 seal_core 顶层 import PIL + 渲染路径惰性 import numpy；JS 引擎自检需 node。
+    # python:3.12-alpine 自带 python3 + pip（pip 随 python 镜像提供，免 apk 装 pip），
+    # 只需补 nodejs（跑 test_engine.js / test_ui.js）与 Pillow/numpy（--break-system-packages 绕过外部托管限制）。
+    - apk add --no-cache bash nodejs npm >/dev/null 2>&1 || true
+    - python3 -m pip install --break-system-packages --quiet pillow numpy >/dev/null 2>&1 || true
   script:
     - |
       set -e
