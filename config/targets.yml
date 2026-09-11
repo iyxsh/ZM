@@ -76,7 +76,7 @@ targets:
     arch: arm64
     kind: mobile
     formats: [apk, aab]
-    enabled: false            # ← P1 启用
+    enabled: true             # ← P1 启用
     base: ubuntu:22.04
     pkg: apt
     apt:
@@ -88,7 +88,7 @@ targets:
       - build-essential
       - pkg-config
     cross: android
-    tauri_args: "--target aarch64"   # 仅 arm64：省 4× 编译量/内存（手机 99% 为 arm64）
+    tauri_args: "--target aarch64-linux-android"   # 仅 arm64：省 4× 编译量/内存（手机 99% 为 arm64）
 
   # ---- P2：Windows 桌面（cargo-xwin 交叉；MSI 需 Windows runner）----
   - id: windows

@@ -118,4 +118,39 @@ if [ "$NEED_NODE" = "yes" ]; then
   log "node=$(node --version 2>/dev/null || echo '?') npm=$(npm --version 2>/dev/null || echo '?')"
 fi
 
+# ---- 4) Android 工具链（仅 CROSS=android / TARGET=android）----
+# 设计：SDK/NDK 体积巨大（>6GB），不预烘焙进镜像，而是在 runner 本地缓存卷
+#   ($CI_PROJECT_DIR/.cache/android-sdk，纳入 GitLab cache) 首次下载、后续复用。
+#   与 PACKAGING-PLAN §9.2 Dockerfile 注释块一致。
+if [ "${CROSS:-}" = "android" ] || [ "${TARGET:-}" = "android" ]; then
+  export ANDROID_HOME="${ANDROID_HOME:-$CI_PROJECT_DIR/.cache/android-sdk}"
+  export ANDROID_SDK_ROOT="$ANDROID_HOME"
+  export NDK_HOME="$ANDROID_HOME/ndk/26.1.10909125"
+  export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+  export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
+  # 2GB runner：gradle 限内存 + 关 daemon；Rust 单并发
+  export GRADLE_OPTS="${GRADLE_OPTS:--Xmx1024m -XX:MaxMetaspaceSize=256m -Dorg.gradle.daemon=false}"
+  export CARGO_BUILD_JOBS=1
+
+  if [ -d "$ANDROID_HOME/platforms/android-34" ] && [ -d "$NDK_HOME" ]; then
+    log "Android SDK/NDK 已就绪（缓存命中，跳过下载）"
+  else
+    log "安装 Android 工具链（cmdline-tools + platform-34 + build-tools-34 + NDK r26d）"
+    mkdir -p "$ANDROID_HOME/cmdline-tools"
+    wget -q -O /tmp/cmdline.zip \
+      "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+    unzip -q /tmp/cmdline.zip -d "$ANDROID_HOME/cmdline-tools"
+    mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+    rm -f /tmp/cmdline.zip
+    yes | sdkmanager --licenses >/dev/null 2>&1 || true
+    sdkmanager --install "platform-tools" "platforms;android-34" \
+      "build-tools;34.0.0" "ndk;26.1.10909125"
+  fi
+  # Rust android 目标
+  command -v cargo >/dev/null 2>&1 && \
+    rustup target add aarch64-linux-android armv7-linux-androideabi \
+      i686-linux-android x86_64-linux-android >/dev/null 2>&1 || true
+  log "ANDROID_HOME=$ANDROID_HOME NDK_HOME=$NDK_HOME"
+fi
+
 log "准备完成"

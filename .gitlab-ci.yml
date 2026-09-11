@@ -1,7 +1,7 @@
 # ==========================================================================
 # 本文件由 scripts/gen-gitlab-ci.py 自动生成 —— 【禁止手工编辑】
 # 修改构建矩阵：改 config/targets.yml 后重跑 `python scripts/gen-gitlab-ci.py`
-# 生成时间：2026-09-11 09:56:28
+# 生成时间：2026-09-11 12:06:26
 # ==========================================================================
 #
 # 阶段设计（对齐 AstrologAsStar 与 GitLab CE 惯例）
@@ -12,11 +12,11 @@
 #   release  发布：tag → 创建 GitLab Release
 #
 # 构建矩阵（由 config/targets.yml 生成）
-#   平台目标：linux(Linux/x86_64)、web(Any/any)
+#   平台目标：linux(Linux/x86_64)、web(Any/any)、android(Android/arm64)
 #   构建档位：dev←develop、test←test、prod←master（分支 → 档位）
 #   产物命名：zmseal-{target}-{arch}-{tier}.{ext}
 #
-# 已留位未启用（见 targets.yml 的 enabled:false）：android(待启用)、windows(待启用)、macos(待启用)、ios(待启用)
+# 已留位未启用（见 targets.yml 的 enabled:false）：windows(待启用)、macos(待启用)、ios(待启用)
 # ==========================================================================
 
 stages:
@@ -94,6 +94,13 @@ default:
     - src-tauri/target/
   policy: pull-push
 
+# Android SDK/NDK 单独缓存（>6GB），仅 mobile job 挂载，避免拖累 linux/web 的 rust 缓存。
+.cache_android: &cache_android
+  key: "zzm-android-$CI_COMMIT_REF_SLUG"
+  paths:
+    - .cache/android-sdk/
+  policy: pull-push
+
 # ============================================================
 # 构建作业模板：按 {目标 × 档位} 实例化
 # ------------------------------------------------------------
@@ -169,6 +176,34 @@ build_dev_web:
       when: never
     - if: $CI_COMMIT_BRANCH == "develop"
 
+# ---- android / dev ----
+build_dev_android:
+  extends: .build_template
+  timeout: 3h
+  cache:
+    - *cache_rust
+    - *cache_android
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    OS_NAME: "Android"
+    KIND: "mobile"
+    FORMATS: "apk,aab"
+    CROSS: "android"
+    TAURI_ARGS: "--target aarch64-linux-android"
+    TARGET_IMAGE: "ubuntu:22.04"
+    PKG: "apt"
+    APT_PKGS: "openjdk-17-jdk wget unzip file libwebkit2gtk-4.1-dev build-essential pkg-config"
+    NEED_RUST: "yes"
+    NEED_NODE: "yes"
+    TIER: "dev"
+    TIER_ENV: "development"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
 # ---- linux / test ----
 build_test_linux:
   extends: .build_template
@@ -209,6 +244,34 @@ build_test_web:
     APT_PKGS: "zip findutils"
     NEED_RUST: "no"
     NEED_NODE: "no"
+    TIER: "test"
+    TIER_ENV: "testing"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
+# ---- android / test ----
+build_test_android:
+  extends: .build_template
+  timeout: 3h
+  cache:
+    - *cache_rust
+    - *cache_android
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    OS_NAME: "Android"
+    KIND: "mobile"
+    FORMATS: "apk,aab"
+    CROSS: "android"
+    TAURI_ARGS: "--target aarch64-linux-android"
+    TARGET_IMAGE: "ubuntu:22.04"
+    PKG: "apt"
+    APT_PKGS: "openjdk-17-jdk wget unzip file libwebkit2gtk-4.1-dev build-essential pkg-config"
+    NEED_RUST: "yes"
+    NEED_NODE: "yes"
     TIER: "test"
     TIER_ENV: "testing"
     PRODUCT: "zmseal"
@@ -263,6 +326,33 @@ build_prod_web:
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "master"
 
+# ---- android / prod ----
+build_prod_android:
+  extends: .build_template
+  timeout: 3h
+  cache:
+    - *cache_rust
+    - *cache_android
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    OS_NAME: "Android"
+    KIND: "mobile"
+    FORMATS: "apk,aab"
+    CROSS: "android"
+    TAURI_ARGS: "--target aarch64-linux-android"
+    TARGET_IMAGE: "ubuntu:22.04"
+    PKG: "apt"
+    APT_PKGS: "openjdk-17-jdk wget unzip file libwebkit2gtk-4.1-dev build-essential pkg-config"
+    NEED_RUST: "yes"
+    NEED_NODE: "yes"
+    TIER: "prod"
+    TIER_ENV: "production"
+    PRODUCT: "zmseal"
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
 # ============================================================
 # 验证阶段：制品完整性检查（质量门禁，不允许静默失败）
 # ============================================================
@@ -308,6 +398,22 @@ verify_dev_web:
       when: never
     - if: $CI_COMMIT_BRANCH == "develop"
 
+verify_dev_android:
+  extends: .verify_template
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    OS_NAME: "Android"
+    FORMATS: "apk,aab"
+    PRODUCT: "zmseal"
+    TIER: "dev"
+  needs:
+    - build_dev_android
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
 verify_test_linux:
   extends: .verify_template
   variables:
@@ -340,6 +446,22 @@ verify_test_web:
       when: never
     - if: $CI_COMMIT_BRANCH == "test"
 
+verify_test_android:
+  extends: .verify_template
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    OS_NAME: "Android"
+    FORMATS: "apk,aab"
+    PRODUCT: "zmseal"
+    TIER: "test"
+  needs:
+    - build_test_android
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
 verify_prod_linux:
   extends: .verify_template
   variables:
@@ -366,6 +488,21 @@ verify_prod_web:
     TIER: "prod"
   needs:
     - build_prod_web
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+verify_prod_android:
+  extends: .verify_template
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    OS_NAME: "Android"
+    FORMATS: "apk,aab"
+    PRODUCT: "zmseal"
+    TIER: "prod"
+  needs:
+    - build_prod_android
   rules:
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "master"
@@ -471,6 +608,22 @@ deploy_to_dev_web:
       when: never
     - if: $CI_COMMIT_BRANCH == "develop"
 
+deploy_to_dev_android:
+  extends: .deploy_template
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    PRODUCT: "zmseal"
+    TIER: "dev"
+    TIER_ENV: "development"
+  needs:
+    - build_dev_android
+    - verify_dev_android
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
 deploy_to_test_linux:
   extends: .deploy_template
   variables:
@@ -503,6 +656,22 @@ deploy_to_test_web:
       when: never
     - if: $CI_COMMIT_BRANCH == "test"
 
+deploy_to_test_android:
+  extends: .deploy_template
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    PRODUCT: "zmseal"
+    TIER: "test"
+    TIER_ENV: "testing"
+  needs:
+    - build_test_android
+    - verify_test_android
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_BRANCH == "test"
+
 deploy_to_prod_linux:
   extends: .deploy_template
   variables:
@@ -529,6 +698,21 @@ deploy_to_prod_web:
   needs:
     - build_prod_web
     - verify_prod_web
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "master"
+
+deploy_to_prod_android:
+  extends: .deploy_template
+  variables:
+    TARGET: "android"
+    ARCH: "arm64"
+    PRODUCT: "zmseal"
+    TIER: "prod"
+    TIER_ENV: "production"
+  needs:
+    - build_prod_android
+    - verify_prod_android
   rules:
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "master"

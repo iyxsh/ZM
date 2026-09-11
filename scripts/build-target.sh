@@ -29,6 +29,15 @@ export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 export PATH="$CARGO_HOME/bin:$RUSTUP_HOME/bin:$PATH"
 [ -x /opt/node/bin/node ] && export PATH="/opt/node/bin:$PATH"
 
+# ---- Android 工具链 PATH（#68 教训：before_script 的 env 不向本 script 步传播）----
+# ci-setup.sh 已把 SDK 装到 $CI_PROJECT_DIR/.cache/android-sdk（GitLab cache 复用）。
+export ANDROID_HOME="${ANDROID_HOME:-$CI_PROJECT_DIR/.cache/android-sdk}"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export NDK_HOME="$ANDROID_HOME/ndk/26.1.10909125"
+export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
+export GRADLE_OPTS="${GRADLE_OPTS:--Xmx1024m -XX:MaxMetaspaceSize=256m -Dorg.gradle.daemon=false}"
+
 TARGET="${TARGET:?必须指定 TARGET}"
 TIER="${TIER:-prod}"
 PRODUCT="${PRODUCT:-zmseal}"

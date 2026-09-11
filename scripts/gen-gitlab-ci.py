@@ -174,6 +174,13 @@ def cache_block():
     - .cache/cargo/
     - .cache/rustup/
     - src-tauri/target/
+  policy: pull-push
+
+# Android SDK/NDK 单独缓存（>6GB），仅 mobile job 挂载，避免拖累 linux/web 的 rust 缓存。
+.cache_android: &cache_android
+  key: "zzm-android-$CI_COMMIT_REF_SLUG"
+  paths:
+    - .cache/android-sdk/
   policy: pull-push"""
 
 
@@ -216,6 +223,12 @@ def build_jobs(cfg):
             A("# ---- %s / %s ----" % (t["id"], tier["key"]))
             A("%s:" % jid)
             A("  extends: .build_template")
+            # 移动端（Android）：SDK/NDK 首次下载 >6GB，给 3h 超时；并挂载独立的 android 缓存
+            if t.get("kind") == "mobile":
+                A("  timeout: 3h")
+                A("  cache:")
+                A("    - *cache_rust")
+                A("    - *cache_android")
             A("  variables:")
             A("    TARGET: \"%s\"" % t["id"])
             A("    ARCH: \"%s\"" % t["arch"])
