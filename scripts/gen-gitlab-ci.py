@@ -181,6 +181,15 @@ def cache_block():
   key: "zzm-android-$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/android-sdk/
+  policy: pull-push
+
+# Gradle 分发 + maven 依赖缓存（P1 #77 国内镜像修复后落盘，避免每次重下）。
+# 仅 mobile job 挂载；与 android SDK 缓存同生命周期。
+.cache_gradle: &cache_gradle
+  key: "zzm-gradle-$CI_COMMIT_REF_SLUG"
+  paths:
+    - .cache/gradle/
+    - .cache/gradle-dist/
   policy: pull-push"""
 
 
@@ -229,6 +238,7 @@ def build_jobs(cfg):
                 A("  cache:")
                 A("    - *cache_rust")
                 A("    - *cache_android")
+                A("    - *cache_gradle")
             A("  variables:")
             A("    TARGET: \"%s\"" % t["id"])
             A("    ARCH: \"%s\"" % t["arch"])

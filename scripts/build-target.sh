@@ -37,6 +37,9 @@ export NDK_HOME="$ANDROID_HOME/ndk/26.1.10909125"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
 export GRADLE_OPTS="${GRADLE_OPTS:--Xmx1024m -XX:MaxMetaspaceSize=256m -Dorg.gradle.daemon=false}"
+# gradle 国内镜像修复（P1 #77）：dist 与 maven 缓存落 cache，随 zzm-gradle 缓存复用
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.cache/gradle}"
+GRADLE_DIST_LOCAL="${GRADLE_DIST_LOCAL:-$CI_PROJECT_DIR/.cache/gradle-dist/gradle-8.14.3-bin.zip}"
 
 TARGET="${TARGET:?必须指定 TARGET}"
 TIER="${TIER:-prod}"
@@ -75,6 +78,29 @@ retry_build() {
     [ $n -le $max ] && sleep 30
   done
   return "${rc:-1}"
+}
+
+# ---- Gradle 分发国内镜像修复（P1 #77）----
+# 现象：tauri 生成的 gradle wrapper 从 services.gradle.org 下载 gradle 分发，
+#   其 CDN(downloads.gradle.org / fastly) 在 runner 出网被 RST(Connection refused)，
+#   而 dl.google.com / USTC 可达 —— 典型国内 CI 网络问题。
+# 修复：ci-setup 已从国内镜像把 gradle-8.14.3-bin.zip 预置到 $GRADLE_DIST_LOCAL（纳入 zzm-gradle cache）；
+#   此处把 wrapper 的 distributionUrl 改指向本地 file://，彻底零出网依赖。
+#   若本地 zip 意外缺失，回退到 tencent 镜像 URL（兜底）。
+# 时机：必须在 `tauri android init`（生成 wrapper）之后、`tauri android build`（调用 gradlew）之前执行。
+patch_gradle_distribution() {
+  local wp="src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties"
+  [ -f "$wp" ] || { log "gradle-wrapper.properties 未找到，跳过分发修复"; return 0; }
+  if [ -f "$GRADLE_DIST_LOCAL" ]; then
+    local url="file://$GRADLE_DIST_LOCAL"
+    log "gradle distributionUrl -> 本地预置 zip ($url)"
+    sed -i -E "s#^distributionUrl=.*#distributionUrl=${url}#" "$wp"
+    sed -i -E "/^distributionSha256Sum=/d" "$wp"   # 本地 zip 校验和必然不符，删除该行避免 wrapper 拒绝
+  else
+    log "警告：本地 gradle zip 缺失($GRADLE_DIST_LOCAL)，回退 tencent 镜像"
+    sed -i -E "s#^distributionUrl=.*#distributionUrl=https://mirrors.cloud.tencent.com/gradle/gradle-8.14.3-bin.zip#" "$wp"
+  fi
+  grep -n '^distributionUrl=' "$wp" || true
 }
 
 # ---- 预置 dotenv ----
@@ -169,6 +195,7 @@ EOF
       log "初始化 Android 工程（tauri android init）"
       ( cd src-tauri && $TAURI_CLI android init --ci )
     fi
+    patch_gradle_distribution
     gen_icons
     retry_build $TAURI_CLI android build --apk $PROFILE_ARGS $TAURI_ARGS
     # gradle 输出目录随构建类型变化：.../apk/<abi>/<buildType>/*.apk

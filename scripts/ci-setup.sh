@@ -152,6 +152,57 @@ if [ "${CROSS:-}" = "android" ] || [ "${TARGET:-}" = "android" ]; then
     rustup target add aarch64-linux-android armv7-linux-androideabi \
       i686-linux-android x86_64-linux-android >/dev/null 2>&1 || true
   log "ANDROID_HOME=$ANDROID_HOME NDK_HOME=$NDK_HOME"
+
+  # ---- 4.1) Gradle 分发 + 依赖仓库 国内镜像（P1 #77 根因修复）----
+  # 现象：tauri 生成的 gradle wrapper 从 services.gradle.org 下载 gradle 分发，
+  #   其 CDN(downloads.gradle.org / fastly) 在 runner 出网被 RST(Connection refused)，
+  #   而 dl.google.com / USTC 可达 —— 典型国内 CI 网络问题（流水线 #77 android 1811 实证）。
+  # 修复：① 预置 gradle-8.14.3-bin.zip 到 cache（file:// 零出网）；
+  #       ② 写 init.gradle 把 plugin/repository 解析指向 aliyun 镜像（官方源兜底）。
+  export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.cache/gradle}"
+  mkdir -p "$GRADLE_USER_HOME" "$CI_PROJECT_DIR/.cache/gradle-dist"
+  GRADLE_VER="8.14.3"
+  GRADLE_ZIP="$CI_PROJECT_DIR/.cache/gradle-dist/gradle-${GRADLE_VER}-bin.zip"
+  if [ -f "$GRADLE_ZIP" ]; then
+    log "gradle 分发 zip 已缓存，跳过下载"
+  else
+    log "下载 gradle ${GRADLE_VER} 分发（国内镜像，按序回退）"
+    for M in \
+      "https://mirrors.cloud.tencent.com/gradle/gradle-${GRADLE_VER}-bin.zip" \
+      "https://repo.huaweicloud.com/gradle/gradle-${GRADLE_VER}-bin.zip" \
+      "https://mirrors.tuna.tsinghua.edu.cn/gradle/gradle-${GRADLE_VER}-bin.zip" ; do
+      if curl -fsSL -o "$GRADLE_ZIP" "$M"; then
+        log "gradle zip 下载成功：$M"
+        break
+      else
+        log "镜像失败，尝试下一个：$M"
+      fi
+    done
+    [ -f "$GRADLE_ZIP" ] || log "警告：gradle zip 下载失败，构建时回退到 wrapper 镜像 URL"
+  fi
+  # init.gradle：用 settingsEvaluated 把解析仓库整体切到国内镜像（PREFER_SETTINGS 覆盖项目内仓库，
+  # 同时保留 google()/mavenCentral()/gradlePluginPortal() 作兜底，避免镜像缺件时整体失败）。
+  cat >"$GRADLE_USER_HOME/init.gradle" <<'EOF'
+settingsEvaluated { settings ->
+    settings.pluginManagement {
+        repositories {
+            maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+            maven { url 'https://maven.aliyun.com/repository/public' }
+            gradlePluginPortal()
+        }
+    }
+    settings.dependencyResolutionManagement {
+        repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+        repositories {
+            maven { url 'https://maven.aliyun.com/repository/google' }
+            maven { url 'https://maven.aliyun.com/repository/public' }
+            google()
+            mavenCentral()
+        }
+    }
+}
+EOF
+  log "gradle init.gradle（国内镜像）已写入 $GRADLE_USER_HOME/init.gradle"
 fi
 
 log "准备完成"
