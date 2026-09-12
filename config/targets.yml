@@ -88,7 +88,9 @@ targets:
       - build-essential
       - pkg-config
     cross: android
-    tauri_args: "--target aarch64-linux-android"   # 仅 arm64：省 4× 编译量/内存（手机 99% 为 arm64）
+    tauri_args: "--target aarch64"              # 仅 arm64：省 4× 编译量/内存（手机 99% 为 arm64）
+                                                  # 注意：tauri android build --target 收 Android ABI(aarch64/armv7/i686/x86_64)，
+                                                  #       非 Rust triple(aarch64-linux-android) —— P1 #74/1750 即用 triple 报错
 
   # ---- P2：Windows 桌面（cargo-xwin 交叉；MSI 需 Windows runner）----
   - id: windows

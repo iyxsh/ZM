@@ -56,6 +56,27 @@ mkdir -p "$DIST"
 NAME="${PRODUCT}-${TARGET}-${ARCH}-${TIER}"
 log() { printf '\n\033[1;35m>>> [build:%s]\033[0m %s\n' "$TARGET" "$*"; }
 
+# ---- tauri build 网络抖动重试 ----
+# 现象：tauri bundling 阶段需从 github.com 下载辅助二进制（AppRun / gradle 包装 / NDK 工具等），
+#   本地 runner 出网 github.com 偶发 `Connection reset by peer (os error 104)`
+#   （流水线 #68/#71/#73/#74 多次实证，linux 与 android 均可能触发）。
+# 由于 target/ 已缓存，重跑编译极快，重试整体 build 即可让下载重试成功，无需人工干预。
+retry_build() {
+  local n=1 max=3 rc
+  while [ $n -le $max ]; do
+    log "tauri build 尝试 $n/$max"
+    if ( cd src-tauri && "$@" ); then
+      log "tauri build 成功（第 $n 次尝试）"
+      return 0
+    fi
+    rc=$?
+    log "tauri build 失败(exit=$rc)；疑似 github.com 下载抖动，30s 后重试（$n/$max）"
+    n=$((n+1))
+    [ $n -le $max ] && sleep 30
+  done
+  return "${rc:-1}"
+}
+
 # ---- 预置 dotenv ----
 # CI 的 artifacts.reports.dotenv 指向 dist/build.env；若构建中途失败（set -e 退出），
 # 该文件不存在会导致 GitLab 在收集制品时报错。故先落一个占位版本，结尾再覆盖为真实值。
@@ -107,7 +128,7 @@ case "$TARGET" in
   linux)
     gen_icons
     LB="src-tauri/target/${PROFILE_DIR}/bundle"
-    ( cd src-tauri && $TAURI_CLI build $PROFILE_ARGS --bundles appimage,deb $TAURI_ARGS )
+    retry_build $TAURI_CLI build $PROFILE_ARGS --bundles appimage,deb $TAURI_ARGS
     collect "$LB/appimage" "*.AppImage"        "${NAME}.AppImage"
     collect "$LB/appimage" "*.AppImage.tar.gz" "${NAME}.AppImage.tar.gz"
     collect "$LB/deb"      "*.deb"             "${NAME}.deb"
@@ -149,7 +170,7 @@ EOF
       ( cd src-tauri && $TAURI_CLI android init --ci )
     fi
     gen_icons
-    ( cd src-tauri && $TAURI_CLI android build --apk $PROFILE_ARGS $TAURI_ARGS )
+    retry_build $TAURI_CLI android build --apk $PROFILE_ARGS $TAURI_ARGS
     # gradle 输出目录随构建类型变化：.../apk/<abi>/<buildType>/*.apk
     collect "src-tauri/gen/android/app/build/outputs/apk" "*.apk" "${NAME}.apk"
     ;;
@@ -160,8 +181,8 @@ EOF
     ( command -v rustup >/dev/null 2>&1 && rustup target add x86_64-pc-windows-msvc ) || true
     ( command -v cargo-xwin >/dev/null 2>&1 || cargo install --locked cargo-xwin ) || true
     gen_icons
-    ( cd src-tauri && $TAURI_CLI build $PROFILE_ARGS \
-        --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis $TAURI_ARGS )
+    retry_build $TAURI_CLI build $PROFILE_ARGS \
+        --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis $TAURI_ARGS
     collect "src-tauri/target/x86_64-pc-windows-msvc/${PROFILE_DIR}/bundle/nsis" "*.exe" "${NAME}-setup.exe"
     ;;
 
