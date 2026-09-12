@@ -190,6 +190,7 @@ def cache_block():
   paths:
     - .cache/gradle/
     - .cache/gradle-dist/
+    - .cache/npm/
   policy: pull-push"""
 
 

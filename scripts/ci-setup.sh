@@ -203,6 +203,20 @@ settingsEvaluated { settings ->
 }
 EOF
   log "gradle init.gradle（国内镜像）已写入 $GRADLE_USER_HOME/init.gradle"
+
+  # ---- 4.2) src-tauri npm 依赖（P1 #78 新 blocker 修复）----
+  # 现象：tauri android build 的 gradle `rustBuild*Release` 任务需在 src-tauri 下经 npm 安装
+  #   @tauri-apps/cli（本地 node_modules/.bin/tauri）供 android gradle 插件调用；
+  #   仓库原缺 src-tauri/package.json → `npm error Could not read package.json: ENOENT
+  #   src-tauri/package.json`（#78 job 1821 实证）。桌面 linux/web 走 npx 故不受影响。
+  #   修复：确保 package.json 存在并 npm install（npmmirror，落 NPM_CONFIG_CACHE）。
+  if [ -f src-tauri/package.json ]; then
+    log "安装 src-tauri npm 依赖（@tauri-apps/cli + api，npmmirror）"
+    ( cd src-tauri && npm install --no-audit --no-fund ) \
+      || log "警告：src-tauri npm install 失败，android gradle 构建可能仍报错"
+  else
+    log "警告：src-tauri/package.json 缺失（应已提交），android gradle 构建将失败"
+  fi
 fi
 
 log "准备完成"
