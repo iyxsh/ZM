@@ -114,7 +114,10 @@ patch_gradle_distribution() {
 #   实为 2GB runner 内存墙：gradle JVM + Kotlin 编译守护进程 + aapt2/dex worker 并发挤爆物理内存，
 #   被 OOM killer 干掉（Rust 交叉编译本身成功，libzmseal_lib.so 已产出并符号链接）。
 # 修复：在 tauri 生成的 android 工程 gradle.properties 追加内存封顶，压低峰值避免 OOM kill。
-#   —— gradle JVM 768m、Kotlin 守护进程 512m、禁用并行/缓存、单 worker，整体峰值压到 ~1.3GB 以内。
+#   —— gradle JVM 1280m、Kotlin 守护进程 768m、禁用并行/单 worker（并行会抬内存峰值致 OOM），整体峰值压到 ~1.3GB 以内。
+#   构建缓存 org.gradle.caching=true（P1 #85 优化）：#83 时间线剖析显示 Kotlin 重编译+dex 占 android 构建 ~30min（占比 50%），是最大可优化点。
+#     启用本地 build cache（落 GRADLE_USER_HOME=$CI_PROJECT_DIR/.cache/gradle，已纳入 zzm-gradle 缓存）跨流水线复用编译产物；
+#     个人印章应用 Kotlin 源码稳定→近乎全命中。纯磁盘 I/O 不增 RAM，2GB 安全。
 # 时机：必须在 `tauri android init`（生成 gradle.properties）之后、`tauri android build` 之前执行。
 patch_android_gradle_memory() {
   local gp="src-tauri/gen/android/gradle.properties"
@@ -125,7 +128,7 @@ patch_android_gradle_memory() {
     echo "# ZZM P1 #80 修复：2GB runner 内存墙，压低 gradle/Kotlin 守护进程峰值，避免 OOM kill"
     echo "org.gradle.daemon=false"
     echo "org.gradle.parallel=false"
-    echo "org.gradle.caching=false"
+    echo "org.gradle.caching=true"   # P1 #85 优化：落 GRADLE_USER_HOME(.cache/gradle, 已缓存) 跨流水线复用 Kotlin/dex 编译产物，削 #83 实测 ~30min 重编译
     echo "org.gradle.workers.max=1"
     echo "org.gradle.jvmargs=-Xmx1280m -XX:MaxMetaspaceSize=384m -XX:+UseG1GC"
     echo "kotlin.daemon.jvmargs=-Xmx768m -XX:MaxMetaspaceSize=256m"
