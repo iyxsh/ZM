@@ -51,11 +51,22 @@ for f in "${FILES[@]}"; do
       fi
       ;;
     *.apk)
-      case "$ftype" in *Zip*|*zip*|*"Java archive"*) ok "  apk 为 zip 容器" ;;
+      case "$ftype" in *Zip*|*zip*|*"Java archive"*|*"Android package"*|*APK*) ok "  apk 容器有效" ;;
                      *) bad "  apk 类型异常：$ftype" ;; esac
-      if command -v unzip >/dev/null 2>&1; then
-        unzip -l "$f" 2>/dev/null | grep -q "AndroidManifest.xml" \
-          && ok "  含 AndroidManifest.xml" || bad "  缺少 AndroidManifest.xml"
+      # 用 python3 zipfile 稳健校验 manifest（alpine unzip 对部分 APK 压缩格式列不出条目会误报缺 manifest）
+      if command -v python3 >/dev/null 2>&1; then
+        if python3 - "$f" <<'PY'
+import sys, zipfile
+try:
+    z = zipfile.ZipFile(sys.argv[1])
+    assert "AndroidManifest.xml" in z.namelist(), "apk 缺少 AndroidManifest.xml"
+except Exception as e:
+    print("  debug:", e, file=sys.stderr); sys.exit(1)
+PY
+        then ok "  含 AndroidManifest.xml"; else bad "  缺少 AndroidManifest.xml"; fi
+      elif command -v unzip >/dev/null 2>&1; then
+        if unzip -l "$f" 2>/dev/null | grep -q "AndroidManifest.xml"; then
+          ok "  含 AndroidManifest.xml"; else bad "  缺少 AndroidManifest.xml"; fi
       fi
       ;;
     *.aab)
