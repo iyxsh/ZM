@@ -36,7 +36,9 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export NDK_HOME="$ANDROID_HOME/ndk/26.1.10909125"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
-export GRADLE_OPTS="${GRADLE_OPTS:--Xmx1024m -XX:MaxMetaspaceSize=256m -Dorg.gradle.daemon=false}"
+# P1 #80 修复：2GB runner 内存墙 —— 压低 gradle JVM 峰值，避免被 OOM killer 干掉。
+# （Kotlin 编译守护进程与 gradle worker 的封顶在 patch_android_gradle_memory 里落到 gradle.properties）
+export GRADLE_OPTS="${GRADLE_OPTS:--Xmx768m -XX:MaxMetaspaceSize=192m -Dorg.gradle.daemon=false}"
 # gradle 国内镜像修复（P1 #77）：dist 与 maven 缓存落 cache，随 zzm-gradle 缓存复用
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.cache/gradle}"
 GRADLE_DIST_LOCAL="${GRADLE_DIST_LOCAL:-$CI_PROJECT_DIR/.cache/gradle-dist/gradle-8.14.3-bin.zip}"
@@ -73,7 +75,7 @@ retry_build() {
       return 0
     fi
     rc=$?
-    log "tauri build 失败(exit=$rc)；疑似 github.com 下载抖动，30s 后重试（$n/$max）"
+    log "tauri build 失败(exit=$rc)；30s 后重试（$n/$max）"
     n=$((n+1))
     [ $n -le $max ] && sleep 30
   done
@@ -101,6 +103,31 @@ patch_gradle_distribution() {
     sed -i -E "s#^distributionUrl=.*#distributionUrl=https://mirrors.cloud.tencent.com/gradle/gradle-8.14.3-bin.zip#" "$wp"
   fi
   grep -n '^distributionUrl=' "$wp" || true
+}
+
+# ---- Android Gradle/Kotlin 内存封顶（P1 #80 根因修复）----
+# 现象：android 构建 gradle 组装 APK 阶段报
+#   "Gradle build daemon disappeared unexpectedly (it may have been killed or may have crashed)"
+#   实为 2GB runner 内存墙：gradle JVM + Kotlin 编译守护进程 + aapt2/dex worker 并发挤爆物理内存，
+#   被 OOM killer 干掉（Rust 交叉编译本身成功，libzmseal_lib.so 已产出并符号链接）。
+# 修复：在 tauri 生成的 android 工程 gradle.properties 追加内存封顶，压低峰值避免 OOM kill。
+#   —— gradle JVM 768m、Kotlin 守护进程 512m、禁用并行/缓存、单 worker，整体峰值压到 ~1.3GB 以内。
+# 时机：必须在 `tauri android init`（生成 gradle.properties）之后、`tauri android build` 之前执行。
+patch_android_gradle_memory() {
+  local gp="src-tauri/gen/android/gradle.properties"
+  [ -f "$gp" ] || { log "gradle.properties 未找到，跳过内存封顶"; return 0; }
+  log "为 gradle.properties 追加内存封顶（2GB runner 友好）"
+  {
+    echo ""
+    echo "# ZZM P1 #80 修复：2GB runner 内存墙，压低 gradle/Kotlin 守护进程峰值，避免 OOM kill"
+    echo "org.gradle.daemon=false"
+    echo "org.gradle.parallel=false"
+    echo "org.gradle.caching=false"
+    echo "org.gradle.workers.max=1"
+    echo "org.gradle.jvmargs=-Xmx768m -XX:MaxMetaspaceSize=192m -XX:+UseG1GC"
+    echo "kotlin.daemon.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=128m"
+  } >>"$gp"
+  grep -nE 'org.gradle.jvmargs|kotlin.daemon.jvmargs|org.gradle.workers|org.gradle.parallel' "$gp" || true
 }
 
 # ---- 预置 dotenv ----
@@ -196,6 +223,7 @@ EOF
       ( cd src-tauri && $TAURI_CLI android init --ci )
     fi
     patch_gradle_distribution
+    patch_android_gradle_memory
     gen_icons
     retry_build $TAURI_CLI android build --apk $PROFILE_ARGS $TAURI_ARGS
     # gradle 输出目录随构建类型变化：.../apk/<abi>/<buildType>/*.apk
