@@ -56,3 +56,7 @@ node_modules/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/static/index.html
+
+# Pipeline 终态观察器 / 临时调试脚本（后台监视与排查临时产物，勿入库）
+.zzm_*.py
+.zzm_*.log

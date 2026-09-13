@@ -127,18 +127,23 @@ patch_android_gradle_memory() {
     echo "org.gradle.parallel=false"
     echo "org.gradle.caching=false"
     echo "org.gradle.workers.max=1"
-    echo "org.gradle.jvmargs=-Xmx1280m -XX:MaxMetaspaceSize=256m -XX:+UseG1GC"
-    echo "kotlin.daemon.jvmargs=-Xmx768m -XX:MaxMetaspaceSize=160m"
+    echo "org.gradle.jvmargs=-Xmx1280m -XX:MaxMetaspaceSize=384m -XX:+UseG1GC"
+    echo "kotlin.daemon.jvmargs=-Xmx768m -XX:MaxMetaspaceSize=256m"
   } >>"$gp"
-  # P1 #81 修复：禁用 R8/shrink —— Android 构建里 R8 是最大内存尖刺，2GB runner 上直接致 gradle 卡死/超时。
-  #   关掉 minify/shrink 仅产出未混淆 APK（个人印章应用无所谓体积），内存与耗时双降。
-  local bg="src-tauri/gen/android/app/build.gradle"
-  if [ -f "$bg" ]; then
-    sed -i -E 's/\b(minifyEnabled|isMinifyEnabled)[[:space:]]+true/\1 false/' "$bg"
-    sed -i -E 's/\b(shrinkResources)[[:space:]]+true/\1 false/' "$bg"
-    log "已禁用 android minify/shrink（削减 R8 内存尖刺）"
-  fi
-  grep -nE 'org.gradle.jvmargs|kotlin.daemon.jvmargs|org.gradle.workers|org.gradle.parallel|minifyEnabled|shrinkResources' "$gp" "$bg" 2>/dev/null || true
+  # P1 #81/#82 修复：禁用 R8/shrink —— Android 构建里 R8 是最大内存尖刺（#82 实测 R8 在 2GB runner 上
+  #   `OutOfMemoryError: Metaspace` 卡死）。关掉 minify/shrink 仅产出未混淆 APK（个人印章应用无所谓体积），内存与耗时双降。
+  #   ⚠️ 生成工程写法有二：Kotlin DSL `isMinifyEnabled = true`、Groovy `minifyEnabled true`；
+  #      早期 sed 只匹配无 `=` 的 `true` 形式，漏掉 `= true` → R8 没关掉。两种都要覆盖，且兼容 .kts。
+  local bg
+  for bg in src-tauri/gen/android/app/build.gradle src-tauri/gen/android/app/build.gradle.kts; do
+    [ -f "$bg" ] || continue
+    sed -i -E 's/\b(minifyEnabled|isMinifyEnabled)\s*[=:]\s*true/\1 = false/' "$bg"
+    sed -i -E 's/\b(minifyEnabled|isMinifyEnabled)\s+true\b/\1 = false/' "$bg"
+    sed -i -E 's/\b(shrinkResources)\s*[=:]\s*true/\1 = false/' "$bg"
+    sed -i -E 's/\b(shrinkResources)\s+true\b/\1 = false/' "$bg"
+    log "已禁用 android minify/shrink（$bg）"
+  done
+  grep -nE 'org.gradle.jvmargs|kotlin.daemon.jvmargs|org.gradle.workers|org.gradle.parallel' "$gp" 2>/dev/null || true
 }
 
 # ---- 预置 dotenv ----
