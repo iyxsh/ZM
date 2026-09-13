@@ -36,9 +36,12 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export NDK_HOME="$ANDROID_HOME/ndk/26.1.10909125"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
-# P1 #80 修复：2GB runner 内存墙 —— 压低 gradle JVM 峰值，避免被 OOM killer 干掉。
-# （Kotlin 编译守护进程与 gradle worker 的封顶在 patch_android_gradle_memory 里落到 gradle.properties）
-export GRADLE_OPTS="${GRADLE_OPTS:--Xmx768m -XX:MaxMetaspaceSize=192m -Dorg.gradle.daemon=false}"
+# P1 #80/#81 修复：2GB runner 内存墙。
+# 关键：org.gradle.daemon=false 时 gradle 在「客户端 JVM」（即本 GRADLE_OPTS 控制的进程）内构建，
+#   故构建堆 = GRADLE_OPTS -Xmx（gradle.properties 里的 org.gradle.jvmargs 此时被忽略）。
+# #80 用 1024m → OOM 被杀；#81 用 768m → GC 抖动卡死超时。故取 1280m 折中（峰值 < RAM+swap 4GB，不 OOM 且不抖死）。
+# （Kotlin 编译守护进程封顶在 patch_android_gradle_memory 里落到 gradle.properties）
+export GRADLE_OPTS="${GRADLE_OPTS:--Xmx1280m -XX:MaxMetaspaceSize=256m -Dorg.gradle.daemon=false}"
 # gradle 国内镜像修复（P1 #77）：dist 与 maven 缓存落 cache，随 zzm-gradle 缓存复用
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$CI_PROJECT_DIR/.cache/gradle}"
 GRADLE_DIST_LOCAL="${GRADLE_DIST_LOCAL:-$CI_PROJECT_DIR/.cache/gradle-dist/gradle-8.14.3-bin.zip}"
@@ -124,10 +127,18 @@ patch_android_gradle_memory() {
     echo "org.gradle.parallel=false"
     echo "org.gradle.caching=false"
     echo "org.gradle.workers.max=1"
-    echo "org.gradle.jvmargs=-Xmx768m -XX:MaxMetaspaceSize=192m -XX:+UseG1GC"
-    echo "kotlin.daemon.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=128m"
+    echo "org.gradle.jvmargs=-Xmx1280m -XX:MaxMetaspaceSize=256m -XX:+UseG1GC"
+    echo "kotlin.daemon.jvmargs=-Xmx768m -XX:MaxMetaspaceSize=160m"
   } >>"$gp"
-  grep -nE 'org.gradle.jvmargs|kotlin.daemon.jvmargs|org.gradle.workers|org.gradle.parallel' "$gp" || true
+  # P1 #81 修复：禁用 R8/shrink —— Android 构建里 R8 是最大内存尖刺，2GB runner 上直接致 gradle 卡死/超时。
+  #   关掉 minify/shrink 仅产出未混淆 APK（个人印章应用无所谓体积），内存与耗时双降。
+  local bg="src-tauri/gen/android/app/build.gradle"
+  if [ -f "$bg" ]; then
+    sed -i -E 's/\b(minifyEnabled|isMinifyEnabled)[[:space:]]+true/\1 false/' "$bg"
+    sed -i -E 's/\b(shrinkResources)[[:space:]]+true/\1 false/' "$bg"
+    log "已禁用 android minify/shrink（削减 R8 内存尖刺）"
+  fi
+  grep -nE 'org.gradle.jvmargs|kotlin.daemon.jvmargs|org.gradle.workers|org.gradle.parallel|minifyEnabled|shrinkResources' "$gp" "$bg" 2>/dev/null || true
 }
 
 # ---- 预置 dotenv ----
