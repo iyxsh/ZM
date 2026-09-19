@@ -83,4 +83,17 @@ RUN chmod 755 \
         /root/.cache/tauri/linuxdeploy-plugin-gstreamer.sh \
         /root/.cache/tauri/linuxdeploy-plugin-appimage.AppImage
 
+# ---- 第 6 个 github 依赖：AppImage runtime（appimagetool 用）----
+#   决定性根因（流水线 #9 job 94 实证）：新版 appimagetool（AppImage/appimagetool，非旧 AppImageKit 版）
+#   **不再内嵌 runtime**，每次打包都从
+#     https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+#   下载约 944KB 的 runtime 再拼进 AppImage。容器每次全新 ⇒ 无法复用 ⇒ 又变成一次 github 出网，
+#   实测卡在 ESTABLISHED+重传 ~9min（/proc/net/tcp 远程 20.205.243.166:443 = github.com，进程仅耗 0.04s CPU）。
+#   注入点：linuxdeploy-plugin-appimage 支持环境变量 LDAI_RUNTIME_FILE（README「Optional variables」），
+#   插件据此给 appimagetool 传 --runtime-file，从而完全跳过下载（已 grep 插件二进制确认该变量存在）。
+#   runtime 与被下载件同源、同架构（type2-runtime continuous / x86_64）。
+COPY tauri-tools/runtime-x86_64 /opt/appimage/runtime-x86_64
+RUN chmod 755 /opt/appimage/runtime-x86_64
+ENV LDAI_RUNTIME_FILE=/opt/appimage/runtime-x86_64
+
 WORKDIR /app

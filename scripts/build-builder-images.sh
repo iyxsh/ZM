@@ -64,23 +64,33 @@ ensure_tauri_tools() {
   #     AppRun-{arch} / linuxdeploy-{arch}.AppImage / linuxdeploy-plugin-gtk.sh /
   #     linuxdeploy-plugin-gstreamer.sh  → 与下方命名一致；
   #     appimage 插件特殊：下载 URL 含 -{arch}，但**保存名不含 arch** —— tools_path.join("linuxdeploy-plugin-appimage.AppImage")。
+  #   第 6 个 runtime-x86_64 不进 /root/.cache/tauri/，而是装到 /opt/appimage/ 并由 ENV LDAI_RUNTIME_FILE 指向
+  #   （见 docker/Dockerfile.builder-tauri-linux）：新版 appimagetool 不再内嵌 runtime，缺它仍会每次从 github 下载。
   local files=(
     "AppRun-x86_64|https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64"
     "linuxdeploy-x86_64.AppImage|https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-x86_64.AppImage"
     "linuxdeploy-plugin-gtk.sh|https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh"
     "linuxdeploy-plugin-gstreamer.sh|https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/master/linuxdeploy-plugin-gstreamer.sh"
     "linuxdeploy-plugin-appimage.AppImage|https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage"
+    "runtime-x86_64|https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64"
   )
-  local f url
+  # github 直连在本机网络下 DNS/吞吐不稳（WSL2 实测 github.com 解析失败、可达时也极慢），
+  # 故每个 URL 依次尝试「直连 + 两个国内镜像前缀」，任一成功即用。
+  local f url u
   for e in "${files[@]}"; do
     f="${e%%|*}"; url="${e##*|}"
     if [ -s "$dir/$f" ]; then
       log "tauri-tools 已存在，跳过：$f"
-    else
-      log "下载 tauri-tools/$f"
-      curl -fsSL --retry 5 --retry-delay 3 -o "$dir/$f" "$url" \
-        || { echo "✗ 下载失败：$url（请手动放置到 $dir/ 后重试）"; exit 1; }
+      continue
     fi
+    log "下载 tauri-tools/$f"
+    local ok=""
+    for u in "$url" "https://ghfast.top/$url" "https://ghproxy.net/$url"; do
+      if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 180 -o "$dir/$f" "$u" && [ -s "$dir/$f" ]; then
+        log "  ✓ $f  <- $u"; ok=1; break
+      fi
+    done
+    [ -n "$ok" ] || { echo "✗ 下载失败：$url（请手动放置到 $dir/ 后重试）"; exit 1; }
   done
   log "tauri-tools 就位：$(ls -1 "$dir" | tr '\n' ' ')"
 }
