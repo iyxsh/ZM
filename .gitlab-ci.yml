@@ -1,7 +1,7 @@
 # ==========================================================================
 # 本文件由 scripts/gen-gitlab-ci.py 自动生成 —— 【禁止手工编辑】
 # 修改构建矩阵：改 config/targets.yml 后重跑 `python scripts/gen-gitlab-ci.py`
-# 生成时间：2026-09-19 16:06:19
+# 生成时间：2026-09-19 18:00:28
 # ==========================================================================
 #
 # 阶段设计（对齐 AstrologAsStar 与 GitLab CE 惯例）
@@ -214,12 +214,11 @@ build_dev_android:
     FORMATS: "apk,aab"
     CROSS: "android"
     TAURI_ARGS: "--target aarch64"
-    TARGET_IMAGE: "ubuntu:22.04"
+    TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-android:latest"
     PKG: "apt"
-    APT_PKGS: "openjdk-17-jdk curl wget unzip file build-essential pkg-config"
+    APT_PKGS: ""
     NEED_RUST: "yes"
     NEED_NODE: "yes"
-    RUSTUP_HOME: "$CI_PROJECT_DIR/.cache/rustup"
     TIER: "dev"
     TIER_ENV: "development"
     PRODUCT: "zmseal"
@@ -292,12 +291,11 @@ build_test_android:
     FORMATS: "apk,aab"
     CROSS: "android"
     TAURI_ARGS: "--target aarch64"
-    TARGET_IMAGE: "ubuntu:22.04"
+    TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-android:latest"
     PKG: "apt"
-    APT_PKGS: "openjdk-17-jdk curl wget unzip file build-essential pkg-config"
+    APT_PKGS: ""
     NEED_RUST: "yes"
     NEED_NODE: "yes"
-    RUSTUP_HOME: "$CI_PROJECT_DIR/.cache/rustup"
     TIER: "test"
     TIER_ENV: "testing"
     PRODUCT: "zmseal"
@@ -368,12 +366,11 @@ build_prod_android:
     FORMATS: "apk,aab"
     CROSS: "android"
     TAURI_ARGS: "--target aarch64"
-    TARGET_IMAGE: "ubuntu:22.04"
+    TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-android:latest"
     PKG: "apt"
-    APT_PKGS: "openjdk-17-jdk curl wget unzip file build-essential pkg-config"
+    APT_PKGS: ""
     NEED_RUST: "yes"
     NEED_NODE: "yes"
-    RUSTUP_HOME: "$CI_PROJECT_DIR/.cache/rustup"
     TIER: "prod"
     TIER_ENV: "production"
     PRODUCT: "zmseal"

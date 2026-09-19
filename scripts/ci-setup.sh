@@ -110,7 +110,14 @@ if [ "$NEED_NODE" = "yes" ]; then
       *) NARCH=x64 ;;
     esac
     TARBALL="node-${NODE_VER}-linux-${NARCH}.tar.xz"
-    curl -fsSL -o "/tmp/${TARBALL}" \
+    # ★ 健壮性（2026-09-19 事故）：npmmirror 会 302 到 cdn.npmmirror.com，该 CDN 偶发
+    #   把连接吊死 —— job 134 实测这条 curl 在 0% CPU 下挂 **298s**（同版本 job 116 只 7.3s）。
+    #   原先无重试、无超时，单点抖动即拖死整条流水线（concurrent=1 串行）。
+    #   加：连接超时 + 慢速中断（<10KB/s 持续 45s 即判定吊死并重试）+ 3 次重试。
+    #   注意 `--speed-limit/--speed-time` 才是「吊死」的解药（`--max-time` 只能整段限时）。
+    curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 \
+         --speed-limit 10240 --speed-time 45 \
+         -o "/tmp/${TARBALL}" \
       "https://npmmirror.com/mirrors/node/${NODE_VER}/${TARBALL}"
     mkdir -p /opt/node
     tar -xJf "/tmp/${TARBALL}" -C /opt/node --strip-components=1

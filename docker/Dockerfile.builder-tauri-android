@@ -1,50 +1,55 @@
 # ============================================================
 # ZZM builder —— Android（apk / aab）
 # ------------------------------------------------------------
-# JDK 17 + Android SDK(platform-34 / build-tools 34.0.0) + NDK r26d
+# JDK 17 + Rust(android 交叉目标) + Node —— Android SDK/NDK 见下方说明（故意不烘）。
 # 版本钉扎来源：Tauri 2 官方 mobile CI（见 PACKAGING-PLAN §3.2）
 #
-# 【说明】与 AstrologAsStar 的 builder-android 一致，本镜像不在构建期下载
-#   Android SDK —— 因为 SDK/NDK 体积巨大（>6GB），会显著膨胀 registry。
-#   P1 启用时改为：脚本在首次运行时下载到 runner 宿主的缓存卷，
-#   之后以 volume 挂载复用（见 build-builder-images.sh 注释）。
-#   若坚持完整内置，把下方注释块放开即可。
+# ---- 三层镜像架构（2026-09-19 定，见 devops-infra 平台技能「共享底座」）----
+#   L0  ubuntu:22.04 rootfs（官方）
+#   L1  iyxsh/ci-images/base-ubuntu-22.04（平台公共底座：USTC 源 + ca-certificates/
+#       curl/wget/git/jq/file/xz-utils/unzip/tar/build-essential/pkg-config/cmake/python3）
+#   L2  本镜像 —— 只放 ZM(android) 专属差异：JDK17 + Rust + android 交叉目标 + Node
+#   仓库/构建说明：devops-infra/ci-images/README.md
+#
+# ---- ★ 依赖集合依据（证据，非推测）----
+#   CI 在**裸 ubuntu:22.04** 上的现用 apt 清单为：
+#       openjdk-17-jdk curl wget unzip file build-essential pkg-config
+#   该清单在流水线 #11 job 116 构建成功（success）。其中
+#   curl/wget/unzip/file/build-essential/pkg-config **底座已全部具备**
+#   ⇒ L2 只需补 JDK17，即与现用清单**行为等价**。
+#
+#   ★ 旧版本文件曾额外装 libwebkit2gtk-4.1-dev / libssl-dev（合计 ≈600MB），
+#     但现用 CI 清单中并无它们且构建成功 ⇒ 对 android 构建无用，本次移除。
+#     （android 端 WebView 由系统 Android WebView 提供，构建期不需要 webkitgtk。）
+#
+# ---- ★ Android SDK/NDK（>6GB）**故意不烘进镜像** ----
+#   与 AstrologAsStar builder-android 同策：体积巨大，烘进去会显著膨胀 registry，
+#   而每次拉取/解包的开销远超收益。改由 scripts/ci-setup.sh 首次下载到 runner 侧
+#   $CI_PROJECT_DIR/.cache/android-sdk 并纳入 GitLab cache 复用（后续为缓存命中）。
+#   ⇒ 因此**必须**让 ci-setup 自己决定 SDK 根目录，见本文件末尾「严禁设置 ANDROID_HOME」注记。
 # ============================================================
-FROM ubuntu:22.04
+ARG CI_BASE=gitlab.local:5050/iyxsh/ci-images/base-ubuntu-22.04:latest
+FROM ${CI_BASE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN sed -i 's|archive.ubuntu.com|mirrors.ustc.edu.cn|g; \
-            s|security.ubuntu.com|mirrors.ustc.edu.cn|g' /etc/apt/sources.list
-
-# ---- Tauri 构建链路所需系统依赖 + JDK17 ----
+# ---- L2-1：JDK17（gradle / sdkmanager 需要）----
+#   与 CI 现用清单逐字一致（openjdk-17-jdk，非 -headless）⇒ 零行为差异。
+#   （若后续要省 ~60MB 的 X11/jre 依赖，可改 -headless；那属于**包集合变更**，
+#     须单独做 dpkg 包集合 diff + 真实流水线验证，别和结构变更混在一次里。）
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-        ca-certificates curl wget unzip zip git file xz-utils \
-        build-essential pkg-config \
-        libwebkit2gtk-4.1-dev libssl-dev \
-        openjdk-17-jdk-headless \
+        openjdk-17-jdk \
     && rm -rf /var/lib/apt/lists/*
 
-ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+    PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
 
-# ---- Android SDK / NDK（版本钉扎）----
-ENV ANDROID_HOME=/opt/android-sdk \
-    ANDROID_SDK_ROOT=/opt/android-sdk \
-    NDK_HOME=/opt/android-sdk/ndk/26.1.10909125
-ENV PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH
-
-# 完整内置 SDK/NDK（体积大，约 6GB+；默认注释，按需放开）
-# RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
-#  && wget -q -O /tmp/cmdline.zip \
-#       "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" \
-#  && unzip -q /tmp/cmdline.zip -d "$ANDROID_HOME/cmdline-tools" \
-#  && mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest" \
-#  && rm -f /tmp/cmdline.zip \
-#  && yes | sdkmanager --licenses >/dev/null \
-#  && sdkmanager --install "platform-tools" "platforms;android-34" \
-#       "build-tools;34.0.0" "ndk;26.1.10909125" >/dev/null
-
-# ---- Rust + Android targets ----
+# ---- L2-2：Rust 工具链（USTC 镜像 + crates 稀疏索引）+ android 交叉目标 ----
+#   ★ 四个 android target 必须**全部**预装：ci-setup.sh 每次都执行
+#       rustup target add aarch64-linux-android armv7-linux-androideabi
+#                        i686-linux-android x86_64-linux-android
+#     （RUSTUP_HOME 指向镜像内 /usr/local/rustup，已存在即为 no-op；
+#      若只烘 aarch64，其余三个会每次触发网络下载，反而变慢。）
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:$PATH \
@@ -59,9 +64,11 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
          aarch64-linux-android \
          armv7-linux-androideabi \
          i686-linux-android \
-         x86_64-linux-android
+         x86_64-linux-android \
+    && rustc --version && cargo --version \
+    && rustup target list --installed
 
-# ---- Node.js（@tauri-apps/cli 需要）----
+# ---- L2-3：Node.js（npmmirror；供 @tauri-apps/cli）----
 ARG NODE_VER=v22.14.0
 RUN case "$(uname -m)" in \
         x86_64) NARCH=x64 ;; aarch64) NARCH=arm64 ;; *) NARCH=x64 ;; \
@@ -73,9 +80,20 @@ RUN case "$(uname -m)" in \
     && ln -sf /usr/local/node/bin/node /usr/local/bin/node \
     && ln -sf /usr/local/node/bin/npm  /usr/local/bin/npm \
     && ln -sf /usr/local/node/bin/npx  /usr/local/bin/npx \
-    && rm -f /tmp/node.tar.xz
+    && rm -f /tmp/node.tar.xz \
+    && node --version && npm --version
 
-# 2GB runner：强制单并发编译
+# ---- ★ 严禁在此设置 ANDROID_HOME / ANDROID_SDK_ROOT / NDK_HOME ----
+#   这不是遗漏，是**刻意不设**：
+#   scripts/ci-setup.sh 第 4 段写作
+#       export ANDROID_HOME="${ANDROID_HOME:-$CI_PROJECT_DIR/.cache/android-sdk}"
+#   —— `:-` 只在变量**未定义**时才回退。若本镜像用 ENV 定义了 ANDROID_HOME=/opt/android-sdk，
+#   则该回退失效，ci-setup 会认定 /opt/android-sdk 是 SDK 根目录（空）⇒ 判为「未安装」⇒
+#   **每一轮 job 都把 >6GB 的 SDK/NDK 重新下载进容器临时层**（既不落 cache 也不入镜像，
+#   纯浪费 ~146s + 磁盘）。旧版本文件里的 ENV 块正是这个隐患（因该镜像从未构建过而未暴露）。
+#   ⇒ SDK 根目录必须留给 ci-setup 决定（指向 .cache/android-sdk，纳入 GitLab cache 复用）。
+
+# 2GB runner：强制单并发编译（gradle 内存限制由 ci-setup.sh 的 GRADLE_OPTS 注入）
 ENV CARGO_BUILD_JOBS=1
 
 WORKDIR /app

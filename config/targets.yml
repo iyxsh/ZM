@@ -11,10 +11,12 @@
 #                 zmseal-web-any-prod.zip
 #
 # 【构建策略】runner 为 Linux docker executor + 本地 docker 守护进程。
-#   P0 阶段用「基础镜像 + 运行时 ci-setup.sh 装依赖」；linux 现已切到预构建 builder 镜像
-#   （docker/Dockerfile.builder-tauri-linux + scripts/build-builder-images.sh 烘焙 apt/Rust/Node
-#   + Tauri AppImage 工具链，推送到项目 registry），CI 不再每轮从 github 重拉工具链（提速 ~4×）。
-#   android/windows 仍走基础镜像 + ci-setup（Phase 2 再烘焙）。
+#   linux / android 现已切到预构建 builder 镜像（docker/Dockerfile.builder-tauri-{linux,android}
+#   + scripts/build-builder-images.sh 烘焙 apt/Rust/Node + 平台共享底座，推送到项目 registry）：
+#     · linux   额外烘了 Tauri AppImage 工具链，CI 不再每轮从 github 重拉（原 ≥20min）；
+#     · android 额外烘了 JDK17 + 4 个 android 交叉目标，ci-setup 的三段现装全跳过。
+#   windows 仍走基础镜像 + ci-setup（P2 启用时再烘焙）。
+#   ★ 两个 builder 镜像均 FROM 平台共享底座 iyxsh/ci-images/base-ubuntu-22.04（跨项目去重）。
 # ============================================================
 
 product: zmseal
@@ -76,16 +78,17 @@ targets:
     kind: mobile
     formats: [apk, aab]
     enabled: true             # ← P1 启用
-    base: ubuntu:22.04
+    # builder 镜像（FROM 共享底座 iyxsh/ci-images/base-ubuntu-22.04）已预装
+    #   JDK17 + Rust(含 4 个 android 交叉目标) + Node v22.14.0，
+    #   加上底座自带的 curl/wget/unzip/file/build-essential/pkg-config
+    #   ⇒ 与 CI 原先在裸 ubuntu:22.04 上现装的清单行为等价。
+    # ⇒ apt 留空，ci-setup.sh 的 apt 段整段跳过（省去每轮 ~95s 的现场 apt-get）。
+    # 依赖真值 = docker/Dockerfile.builder-tauri-android（改依赖必须同步改镜像并重推）。
+    # ★ android SDK/NDK(>6GB) 仍**不烘**：由 ci-setup.sh 下到 .cache/android-sdk 走 GitLab cache。
+    base: gitlab.local:5050/iyxsh/zm/builder-tauri-android:latest
+    rust_in_image: true       # 镜像已含 Rust(cargo)+4 个 android target ⇒ 不重定位 RUSTUP_HOME
     pkg: apt
-    apt:
-      - openjdk-17-jdk
-      - curl
-      - wget
-      - unzip
-      - file
-      - build-essential
-      - pkg-config
+    apt: []
     cross: android
     tauri_args: "--target aarch64"              # 仅 arm64：省 4× 编译量/内存（手机 99% 为 arm64）
                                                   # 注意：tauri android build --target 收 Android ABI(aarch64/armv7/i686/x86_64)，
