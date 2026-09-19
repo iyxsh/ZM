@@ -1,7 +1,7 @@
 # ==========================================================================
 # 本文件由 scripts/gen-gitlab-ci.py 自动生成 —— 【禁止手工编辑】
 # 修改构建矩阵：改 config/targets.yml 后重跑 `python scripts/gen-gitlab-ci.py`
-# 生成时间：2026-09-19 18:00:28
+# 生成时间：2026-09-19 19:31:36
 # ==========================================================================
 #
 # 阶段设计（对齐 AstrologAsStar 与 GitLab CE 惯例）
@@ -201,11 +201,8 @@ build_dev_web:
 # ---- android / dev ----
 build_dev_android:
   extends: .build_template
+  cache: {}
   timeout: 3h
-  cache:
-    - *cache_rust
-    - *cache_android
-    - *cache_gradle
   variables:
     TARGET: "android"
     ARCH: "arm64"
@@ -220,6 +217,7 @@ build_dev_android:
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "dev"
+    USE_HOST_CACHE: "1"
     TIER_ENV: "development"
     PRODUCT: "zmseal"
   rules:
@@ -278,11 +276,8 @@ build_test_web:
 # ---- android / test ----
 build_test_android:
   extends: .build_template
+  cache: {}
   timeout: 3h
-  cache:
-    - *cache_rust
-    - *cache_android
-    - *cache_gradle
   variables:
     TARGET: "android"
     ARCH: "arm64"
@@ -297,6 +292,7 @@ build_test_android:
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "test"
+    USE_HOST_CACHE: "1"
     TIER_ENV: "testing"
     PRODUCT: "zmseal"
   rules:
@@ -353,11 +349,8 @@ build_prod_web:
 # ---- android / prod ----
 build_prod_android:
   extends: .build_template
+  cache: {}
   timeout: 3h
-  cache:
-    - *cache_rust
-    - *cache_android
-    - *cache_gradle
   variables:
     TARGET: "android"
     ARCH: "arm64"
@@ -372,6 +365,7 @@ build_prod_android:
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "prod"
+    USE_HOST_CACHE: "1"
     TIER_ENV: "production"
     PRODUCT: "zmseal"
   rules:

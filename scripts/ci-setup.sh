@@ -28,6 +28,63 @@ NODE_VER="${NODE_VER:-v22.14.0}"
 
 log() { printf '\n\033[1;36m>>> [ci-setup]\033[0m %s\n' "$*"; }
 
+# ---- 0.5) 宿主 /cache 直挂（替代 GitLab cache 的 tar/gzip 往返，选项1）----
+# 触发：CI 注入 USE_HOST_CACHE=1（gen-gitlab-ci.py 对 host_cache:true 的 target 生成）。
+# 原理：runner 已把宿主 /cache 绑定挂载进每个 job 容器（config.toml volumes 含 /cache），
+#   且 /cache 在 runner 宿主持久化（跨 job/跨流水线）。把重目录直接重定位到 /cache 下
+#   的命名空间目录，即可跳过 GitLab 的 cache 归档/解档（android job 实测占 75% 时长）。
+# 隔离：命名空间含 $TARGET + $CI_COMMIT_REF_SLUG，与原 cache:key 等价，避免跨 target/分支互踩。
+# 安全：仅 ZM 使用 /cache/zzm-* 前缀，不触碰其它项目缓存，故无需改 runner config.toml。
+relocate_to_host_cache() {
+  if [ ! -d /cache ] || [ ! -w /cache ]; then
+    log "宿主 /cache 不可用，退回默认（GitLab cache）行为"
+    return 0
+  fi
+  local ns="/cache/zzm-${TARGET:-unknown}-${CI_COMMIT_REF_SLUG:-na}"
+  log "宿主 /cache 直挂模式：命名空间 $ns"
+  mkdir -p "$ns"
+
+  # cargo 注册表/构建缓存（CARGO_HOME 重定位；工具链仍在镜像 /usr/local/rustup，不受影响）
+  export CARGO_HOME="$ns/cargo"
+  mkdir -p "$CARGO_HOME"
+  # 镜像内已烘 USTC 镜像配置，复制到新 CARGO_HOME（否则走 crates.io 直连，慢/被墙）
+  if [ -f /usr/local/cargo/config.toml ]; then
+    cp -f /usr/local/cargo/config.toml "$CARGO_HOME/config.toml"
+  fi
+
+  # 已编译产物：CARGO_TARGET_DIR + 符号链接双保险
+  # （linux 直接走 CARGO_TARGET_DIR；android 的 rust-android-gradle 插件也经 cargo 继承此变量；
+  #   符号链接保证 src-tauri/target 落盘一致，且跨 job 持久化）
+  export CARGO_TARGET_DIR="$ns/target"
+  if [ -d "$CI_PROJECT_DIR/src-tauri" ]; then
+    rm -rf "$CI_PROJECT_DIR/src-tauri/target" 2>/dev/null || true
+    ln -sfn "$ns/target" "$CI_PROJECT_DIR/src-tauri/target"
+  fi
+
+  # Android SDK/NDK（>6GB）：重定位到 /cache，首跑下载后持久
+  export ANDROID_HOME="$ns/android-sdk"
+  export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+  # Gradle 分发与依赖
+  export GRADLE_USER_HOME="$ns/gradle"
+
+  # npm 缓存
+  export NPM_CONFIG_CACHE="$ns/npm"
+
+  # gradle-dist zip 也重定位（ci-setup 用 $CI_PROJECT_DIR/.cache/gradle-dist）
+  mkdir -p "$ns/gradle-dist"
+  if [ -d "$CI_PROJECT_DIR/.cache" ]; then
+    rm -rf "$CI_PROJECT_DIR/.cache/gradle-dist" 2>/dev/null || true
+    ln -sfn "$ns/gradle-dist" "$CI_PROJECT_DIR/.cache/gradle-dist"
+  fi
+
+  log "已重定位：CARGO_HOME=$CARGO_HOME CARGO_TARGET_DIR=$CARGO_TARGET_DIR ANDROID_HOME=$ANDROID_HOME GRADLE_USER_HOME=$GRADLE_USER_HOME"
+}
+
+if [ "${USE_HOST_CACHE:-}" = "1" ]; then
+  relocate_to_host_cache
+fi
+
 # ---- 0) 基础工具：cache 目录 ----
 mkdir -p "${CARGO_HOME:-$HOME/.cargo}" "${RUSTUP_HOME:-$HOME/.rustup}"
 
