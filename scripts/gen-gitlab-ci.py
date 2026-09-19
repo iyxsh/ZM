@@ -245,13 +245,19 @@ def build_jobs(cfg):
             A("# ---- %s / %s ----" % (t["id"], tier["key"]))
             A("%s:" % jid)
             A("  extends: .build_template")
+            # host_cache 目标：用宿主 /cache 直挂替代 GitLab cache（见 ci-setup USE_HOST_CACHE）。
+            #   cache:{} 覆盖模板继承的 cache:*cache_rust，使 GitLab 不再 tar/gzip 重目录（android 占 75%）。
+            hc = t.get("host_cache")
+            if hc:
+                A("  cache: {}")
             # 移动端（Android）：SDK/NDK 首次下载 >6GB，给 3h 超时；并挂载独立的 android 缓存
             if t.get("kind") == "mobile":
                 A("  timeout: 3h")
-                A("  cache:")
-                A("    - *cache_rust")
-                A("    - *cache_android")
-                A("    - *cache_gradle")
+                if not hc:
+                    A("  cache:")
+                    A("    - *cache_rust")
+                    A("    - *cache_android")
+                    A("    - *cache_gradle")
             A("  variables:")
             A("    TARGET: \"%s\"" % t["id"])
             A("    ARCH: \"%s\"" % t["arch"])
@@ -276,6 +282,8 @@ def build_jobs(cfg):
             if not pure_static and not t.get("rust_in_image"):
                 A("    RUSTUP_HOME: \"$CI_PROJECT_DIR/.cache/rustup\"")
             A("    TIER: \"%s\"" % tier["key"])
+            if hc:
+                A("    USE_HOST_CACHE: \"1\"")
             A("    TIER_ENV: \"%s\"" % tier["env"])
             A("    PRODUCT: \"%s\"" % cfg["product"])
             A(tier_rules(tier))

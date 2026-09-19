@@ -78,6 +78,21 @@ relocate_to_host_cache() {
     ln -sfn "$ns/gradle-dist" "$CI_PROJECT_DIR/.cache/gradle-dist"
   fi
 
+  # ★ 把重定位结果落盘到 /cache 命名空间下的 dotenv，供 build-target.sh（独立子进程）source 继承。
+  # 背景：before_script 的 ci-setup.sh 以「子进程」运行，其 export 不会向 script 步传播
+  #   （build-target.sh 头注释已记录此限制；旧 GitLab-cache 路径靠「默认 .cache/android-sdk 恰好相等」蒙混过关）。
+  #   用文件桥接，不依赖 before_script/script 同 shell 的假设，也不污染 $CI_PROJECT_DIR。
+  cat > "$ns/.host_cache.env" <<EOF
+# 由 ci-setup.sh relocate_to_host_cache() 生成；build-target.sh 会 source 本文件继承重定位后的环境
+export CARGO_HOME="$CARGO_HOME"
+export CARGO_TARGET_DIR="$CARGO_TARGET_DIR"
+export ANDROID_HOME="$ANDROID_HOME"
+export ANDROID_SDK_ROOT="$ANDROID_SDK_ROOT"
+export GRADLE_USER_HOME="$GRADLE_USER_HOME"
+export NPM_CONFIG_CACHE="$NPM_CONFIG_CACHE"
+EOF
+  log "已写出 host_cache env：$ns/.host_cache.env"
+
   log "已重定位：CARGO_HOME=$CARGO_HOME CARGO_TARGET_DIR=$CARGO_TARGET_DIR ANDROID_HOME=$ANDROID_HOME GRADLE_USER_HOME=$GRADLE_USER_HOME"
 }
 

@@ -21,6 +21,16 @@
 # ============================================================
 set -euo pipefail
 
+# ---- host_cache 直挂模式的环境继承（选项1）----
+# ci-setup.sh 在 before_script 以子进程运行，其 export 不向本 script 步传播；
+# 它把重定位后的 CARGO_HOME/ANDROID_HOME/GRADLE_USER_HOME 等写进 /cache 命名空间下的 dotenv，
+# 本步 source 继承（命名空间 = /cache/zzm-${TARGET}-${CI_COMMIT_REF_SLUG}，与 ci-setup 一致）。
+HC_NS="/cache/zzm-${TARGET:-unknown}-${CI_COMMIT_REF_SLUG:-na}"
+if [ -f "$HC_NS/.host_cache.env" ]; then
+  . "$HC_NS/.host_cache.env"
+  echo ">>> [build-target] 已继承 host_cache 环境：ANDROID_HOME=$ANDROID_HOME CARGO_HOME=$CARGO_HOME GRADLE_USER_HOME=$GRADLE_USER_HOME"
+fi
+
 # ---- 工具链 PATH ----
 # ci-setup.sh 在独立子进程内 export PATH=$CARGO_HOME/bin:$PATH，该变更不会向本进程传播；
 # 故此处重新挂上 Rust/Node 工具链，否则 `tauri build` 调用 cargo 时找不到命令（流水线 #68 实证）。
