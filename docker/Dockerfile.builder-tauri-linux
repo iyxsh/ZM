@@ -8,22 +8,24 @@
 #      P0 阶段 runner 侧 Docker 尚未就绪，CI 直接使用基础镜像 + scripts/ci-setup.sh，
 #      本文件为 P1 就绪后切换使用。
 # ============================================================
-FROM ubuntu:22.04
+# ---- Layer 1：共享公共底座（跨项目去重复用）----
+#   OS + USTC 镜像源 + 公共工具链 已固化为 iyxsh/ci-images/base-ubuntu-22.04，
+#   由 devops-infra/ci-images/build.sh 维护。本镜像只叠加 ZM(Tauri) 专属依赖，
+#   使底座层在 registry 全局 blob 存储中只存一份，被所有项目的 builder 共享。
+#   仓库/构建说明：devops-infra/ci-images/README.md
+ARG CI_BASE=gitlab.local:5050/iyxsh/ci-images/base-ubuntu-22.04:latest
+FROM ${CI_BASE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# ---- 国内镜像源 ----
-RUN sed -i 's|archive.ubuntu.com|mirrors.ustc.edu.cn|g; \
-            s|security.ubuntu.com|mirrors.ustc.edu.cn|g' /etc/apt/sources.list
-
-# ---- Tauri 2 (Linux) 构建依赖 ----
+# ---- Layer 2：ZM 专属构建依赖 ----
 #   libwebkit2gtk-4.1-dev : WebView（soup3 一代）
 #   libxdo-dev            : 剪贴板/输入模拟
 #   libayatana-appindicator3-dev : 托盘
 #   patchelf              : AppImage 打包必需
+#   （ca-certificates/curl/wget/file/xz-utils/build-essential/pkg-config
+#     与 USTC 源改写均由 base 提供，此处不再重复）
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-        ca-certificates curl wget file xz-utils \
-        build-essential pkg-config \
         libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
         libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev \
         patchelf \

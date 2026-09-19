@@ -38,6 +38,20 @@ command -v docker >/dev/null 2>&1 || {
   exit 0
 }
 
+# ---- 登录 registry ----
+#   本 builder 的 Dockerfile 以 ARG CI_BASE 引用**私有**共享基础镜像
+#   gitlab.local:5050/iyxsh/ci-images/base-ubuntu-22.04（由 devops-infra/ci-images 维护），
+#   故构建前须能拉取该私有仓；推送本镜像同样需要登录。
+REG_HOST="${REGISTRY%%/*}"
+PAT_FILE="${GITLAB_PAT_FILE:-/mnt/e/data/gitCode/AIO/devops-infra/.secrets/gitlab_pat.txt}"
+if [ -f "$PAT_FILE" ]; then
+  if tr -d '\r\n' < "$PAT_FILE" | docker login "$REG_HOST" -u root --password-stdin >/dev/null 2>&1; then
+    log "已登录 $REG_HOST"
+  else
+    log "⚠ $REG_HOST 登录失败（若相关镜像已在本地缓存，构建仍可继续）"
+  fi
+fi
+
 # ---- 确保 Tauri AppImage 工具链就位（仅 linux 构建需要）----
 #   这 5 个文件被固化进镜像、消除 CI 每轮从 github 重拉的 ~20min 耗时（流水线 #72 实证）。
 #   默认从 github releases 下载到 docker/tauri-tools/（已 gitignore，不入库）；
