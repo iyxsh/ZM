@@ -249,7 +249,12 @@ def build_jobs(cfg):
             #   cache:{} 覆盖模板继承的 cache:*cache_rust，使 GitLab 不再 tar/gzip 重目录（android 占 75%）。
             hc = t.get("host_cache")
             if hc:
-                A("  cache: {}")
+                # host_cache：用宿主 /cache bind-mount 直挂替代 GitLab cache 的 tar/gzip 往返。
+                # 关键：extends 对 cache 是「深合并」——子 job 写 `cache: {}` 不会清空模板继承的 paths
+                #   （实测 pipeline #16 job180 仍 `Successfully extracted cache` 了 zzm-rust 缓存，约 47s）。
+                # 必须显式写 paths: [] 把继承的 paths 覆盖为空，GitLab 才真正传输 0 文件（往返→0）。
+                A("  cache:")
+                A("    paths: []")
             # 移动端（Android）：SDK/NDK 首次下载 >6GB，给 3h 超时；并挂载独立的 android 缓存
             if t.get("kind") == "mobile":
                 A("  timeout: 3h")
