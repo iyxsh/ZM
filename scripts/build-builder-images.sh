@@ -45,12 +45,17 @@ command -v docker >/dev/null 2>&1 || {
 ensure_tauri_tools() {
   local dir="docker/tauri-tools"
   mkdir -p "$dir"
+  # 注意：左侧「落盘文件名」必须与 tauri-bundler 的缓存查找名完全一致，否则 exists() 不命中会重新下载。
+  #   依据 tauri-bundler appimage/linuxdeploy.rs 的 prepare_tools()（tauri 2.11.5 实测）：
+  #     AppRun-{arch} / linuxdeploy-{arch}.AppImage / linuxdeploy-plugin-gtk.sh /
+  #     linuxdeploy-plugin-gstreamer.sh  → 与下方命名一致；
+  #     appimage 插件特殊：下载 URL 含 -{arch}，但**保存名不含 arch** —— tools_path.join("linuxdeploy-plugin-appimage.AppImage")。
   local files=(
     "AppRun-x86_64|https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64"
     "linuxdeploy-x86_64.AppImage|https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-x86_64.AppImage"
     "linuxdeploy-plugin-gtk.sh|https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh"
     "linuxdeploy-plugin-gstreamer.sh|https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/master/linuxdeploy-plugin-gstreamer.sh"
-    "linuxdeploy-plugin-appimage-x86_64.AppImage|https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage"
+    "linuxdeploy-plugin-appimage.AppImage|https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage"
   )
   local f url
   for e in "${files[@]}"; do

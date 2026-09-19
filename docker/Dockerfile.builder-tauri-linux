@@ -65,6 +65,12 @@ ENV APPIMAGE_EXTRACT_AND_RUN=1 \
 #   决定性根因：Tauri bundling 阶段从 github 下载 AppRun / linuxdeploy / 各 plugin（流水线 #72 实证
 #   github 出网吞吐极慢，单次 ≥20min 且偶发 RST 重试）。把这些文件固化进镜像后，CI 不再访问 github。
 #   缓存目录 /root/.cache/tauri/ 是 Tauri 查找 AppImage 工具的标准位置（job 72 容器内已实测）。
+#   ★ 文件名必须与 tauri-bundler 的 exists() 查找名逐字一致，否则仍会重新下载：
+#     - AppRun-x86_64 / linuxdeploy-x86_64.AppImage / linuxdeploy-plugin-gtk.sh /
+#       linuxdeploy-plugin-gstreamer.sh          → 与 tauri-bundler 一致；
+#     - linuxdeploy-plugin-appimage.AppImage      → ★ 无 arch 后缀（tauri-bundler 保存名如此，
+#       而下载 URL 是 .../-x86_64.AppImage）。此前误用 URL basename（带 -x86_64）导致缓存不命中、
+#       CI 仍从 github 重拉该文件（流水线 #7 job 74 实证）。
 #   注意：tauri-tools/ 由 scripts/build-builder-images.sh 在构建前自动下载（已 gitignore，不入库）；
 #        若缺该目录，脚本会从 github releases 拉取，构建仍可一次完成。
 COPY tauri-tools/ /root/.cache/tauri/
@@ -73,6 +79,6 @@ RUN chmod 755 \
         /root/.cache/tauri/linuxdeploy-x86_64.AppImage \
         /root/.cache/tauri/linuxdeploy-plugin-gtk.sh \
         /root/.cache/tauri/linuxdeploy-plugin-gstreamer.sh \
-        /root/.cache/tauri/linuxdeploy-plugin-appimage-x86_64.AppImage
+        /root/.cache/tauri/linuxdeploy-plugin-appimage.AppImage
 
 WORKDIR /app
