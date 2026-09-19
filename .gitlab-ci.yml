@@ -1,7 +1,7 @@
 # ==========================================================================
 # 本文件由 scripts/gen-gitlab-ci.py 自动生成 —— 【禁止手工编辑】
 # 修改构建矩阵：改 config/targets.yml 后重跑 `python scripts/gen-gitlab-ci.py`
-# 生成时间：2026-09-19 14:51:41
+# 生成时间：2026-09-19 16:01:24
 # ==========================================================================
 #
 # 阶段设计（对齐 AstrologAsStar 与 GitLab CE 惯例）
@@ -86,8 +86,17 @@ default:
 #       已编译产物(src-tauri/target/)。runner 为本地 cache（不依赖共享缓存服务器），
 #       故 target/ 跨流水线落盘是免费的——首次成功构建后，后续流水线为增量编译。
 #       注：cache 默认 when=on_success，构建失败不会写回半成品 target/，不会污染缓存。
+#
+# ★★ key 必含 $TARGET（2026-09-19 修，job 86 实证）：
+#   src-tauri/target/ 是**按构建目标三元组**分目录的（linux=x86_64-unknown-linux-gnu，
+#   android=aarch64-linux-android）⇒ 不同 target 的产物**互不兼容**。
+#   此前 key 只有 $CI_COMMIT_REF_SLUG ⇒ linux 与 android 共用一个 key 且 policy=pull-push，
+#   每次运行都互相覆盖 ⇒ 二者永远命中不了对方的缓存 ⇒ **每轮全量重编译**
+#   （android 实测 cargo 编译 ~20min；linux 侥幸命中过是因为上一次写者恰好是 linux）。
+#   修法：key 加 $TARGET 前缀 ⇒ 每个 target 独占一份缓存，增量编译才真正生效。
+#   （CI 变量可在 cache:key 中展开；$TARGET 由各 job 的 variables 注入。）
 .cache_rust: &cache_rust
-  key: "zzm-rust-$CI_COMMIT_REF_SLUG"
+  key: "zzm-rust-$TARGET-$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/cargo/
     - .cache/rustup/
@@ -96,7 +105,7 @@ default:
 
 # Android SDK/NDK 单独缓存（>6GB），仅 mobile job 挂载，避免拖累 linux/web 的 rust 缓存。
 .cache_android: &cache_android
-  key: "zzm-android-$CI_COMMIT_REF_SLUG"
+  key: "zzm-android-$TARGET-$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/android-sdk/
   policy: pull-push
@@ -104,7 +113,7 @@ default:
 # Gradle 分发 + maven 依赖缓存（P1 #77 国内镜像修复后落盘，避免每次重下）。
 # 仅 mobile job 挂载；与 android SDK 缓存同生命周期。
 .cache_gradle: &cache_gradle
-  key: "zzm-gradle-$CI_COMMIT_REF_SLUG"
+  key: "zzm-gradle-$TARGET-$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/gradle/
     - .cache/gradle-dist/
@@ -151,7 +160,7 @@ build_dev_linux:
     TAURI_ARGS: ""
     TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest"
     PKG: "apt"
-    APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
+    APT_PKGS: ""
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "dev"
@@ -228,7 +237,7 @@ build_test_linux:
     TAURI_ARGS: ""
     TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest"
     PKG: "apt"
-    APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
+    APT_PKGS: ""
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "test"
@@ -305,7 +314,7 @@ build_prod_linux:
     TAURI_ARGS: ""
     TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest"
     PKG: "apt"
-    APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
+    APT_PKGS: ""
     NEED_RUST: "yes"
     NEED_NODE: "yes"
     TIER: "prod"

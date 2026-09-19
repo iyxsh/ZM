@@ -41,21 +41,14 @@ targets:
     kind: desktop
     formats: [appimage, deb]
     enabled: true
+    # builder 镜像（FROM 共享底座 iyxsh/ci-images/base-ubuntu-22.04）已预装**全部**依赖
+    # ⇒ apt 留空，ci-setup.sh 的 apt 段整段跳过（省去每轮 ~35s 的现场 apt-get update）。
+    # 依赖真值 = docker/Dockerfile.builder-tauri-linux（改依赖必须同步改镜像并重推）；
+    # 此处曾列 libwebkit2gtk-4.1-dev/libxdo-dev/libssl-dev/libayatana-appindicator3-dev/
+    # librsvg2-dev/libsoup-3.0-dev/patchelf + file/wget/curl/build-essential/pkg-config，均已入镜像。
     base: gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest
     pkg: apt
-    apt:
-      - libwebkit2gtk-4.1-dev
-      - libxdo-dev
-      - libssl-dev
-      - libayatana-appindicator3-dev
-      - librsvg2-dev
-      - libsoup-3.0-dev
-      - patchelf
-      - file
-      - wget
-      - curl
-      - build-essential
-      - pkg-config
+    apt: []
     cross: ""
     tauri_args: ""
 
