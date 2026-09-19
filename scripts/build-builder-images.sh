@@ -72,13 +72,18 @@ for t in "${TARGETS[@]}"; do
   [ "$t" = "linux" ] && ensure_tauri_tools
   IMG="${REGISTRY}/builder-tauri-${t}:latest"
   log "构建 ${IMG}"
+  # --platform linux/amd64：显式单平台。Docker 29 + containerd snapshotter 默认产物是
+  #   OCI image index（含 provenance/attestation 子清单），GitLab Container Registry 会因
+  #   「blob unknown to registry」拒绝整个 index 的推送（实测 sha256:049c22b4…）。锁定单平台
+  #   清单即可绕开 attestation 子清单，push 一次成功。
   docker build \
+    --platform linux/amd64 \
     --build-arg "NODE_VER=${NODE_VER}" \
     -f "$DF" \
     -t "$IMG" \
     docker/
   log "推送 ${IMG}"
-  docker push "$IMG"
+  docker push --platform linux/amd64 "$IMG"
 done
 
 log "完成。CI 侧可用镜像："
