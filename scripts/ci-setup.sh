@@ -159,10 +159,12 @@ if [ "${CROSS:-}" = "android" ] || [ "${TARGET:-}" = "android" ]; then
     sdkmanager --install "platform-tools" "platforms;android-34" \
       "build-tools;34.0.0" "ndk;26.1.10909125"
   fi
-  # Rust android 目标
+  # Rust android 目标：仅 aarch64（与镜像 L2-2 预装**一致**，否则其余 3 个 std target
+  #   会每次触发网络下载 —— 而 ZM android 只 `--target aarch64`，那 3 个是死重，占 ~388MB）。
+  #   镜像已含 aarch64 ⇒ 此行为 no-op；若以后要支持 armv7/i686/x86_64，必须**同步**
+  #   改镜像 Dockerfile + 此行，并重新烘镜像，否则变慢。
   command -v cargo >/dev/null 2>&1 && \
-    rustup target add aarch64-linux-android armv7-linux-androideabi \
-      i686-linux-android x86_64-linux-android >/dev/null 2>&1 || true
+    rustup target add aarch64-linux-android >/dev/null 2>&1 || true
   log "ANDROID_HOME=$ANDROID_HOME NDK_HOME=$NDK_HOME"
 
   # ---- 4.1) Gradle 分发 + 依赖仓库 国内镜像（P1 #77 根因修复）----

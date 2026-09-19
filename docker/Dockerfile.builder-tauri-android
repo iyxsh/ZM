@@ -45,11 +45,14 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
 
 # ---- L2-2：Rust 工具链（USTC 镜像 + crates 稀疏索引）+ android 交叉目标 ----
-#   ★ 四个 android target 必须**全部**预装：ci-setup.sh 每次都执行
-#       rustup target add aarch64-linux-android armv7-linux-androideabi
-#                        i686-linux-android x86_64-linux-android
-#     （RUSTUP_HOME 指向镜像内 /usr/local/rustup，已存在即为 no-op；
-#      若只烘 aarch64，其余三个会每次触发网络下载，反而变慢。）
+#   ★ 只预装 aarch64-linux-android（一个 target）：
+#     ZM android 仅 `--target aarch64`（targets.yml `tauri_args: "--target aarch64"`，
+#     ZM 是手机 APP，99% 为 arm64），流水线 #11/#12 实测产物**只有**
+#     `aarch64-linux-android/.../libzmseal_lib.so`，其余 3 个 std target 是死重。
+#   ★★★ 镜像与 ci-setup 必须**同步**只留 aarch64：
+#     ci-setup.sh 第 4 段 `rustup target add aarch64-linux-android` 已成 no-op（镜像已含）；
+#     此处若只烘 aarch64 而 ci-setup 仍加 4 个，才会每次触发网络下载变慢 ——
+#     故**两侧一起砍**（见 ci-setup.sh 同注）。实测 3 个废弃 target 占 ~388MB。
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:$PATH \
@@ -62,9 +65,6 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     && printf '[source.crates-io]\nreplace-with = "ustc"\n\n[source.ustc]\nregistry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"\n\n[net]\ngit-fetch-with-cli = true\n' > "$CARGO_HOME/config.toml" \
     && rustup target add \
          aarch64-linux-android \
-         armv7-linux-androideabi \
-         i686-linux-android \
-         x86_64-linux-android \
     && rustc --version && cargo --version \
     && rustup target list --installed
 
