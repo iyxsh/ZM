@@ -1,7 +1,7 @@
 # ==========================================================================
 # 本文件由 scripts/gen-gitlab-ci.py 自动生成 —— 【禁止手工编辑】
 # 修改构建矩阵：改 config/targets.yml 后重跑 `python scripts/gen-gitlab-ci.py`
-# 生成时间：2026-09-12 13:27:21
+# 生成时间：2026-09-19 14:51:41
 # ==========================================================================
 #
 # 阶段设计（对齐 AstrologAsStar 与 GitLab CE 惯例）
@@ -149,7 +149,7 @@ build_dev_linux:
     FORMATS: "appimage,deb"
     CROSS: ""
     TAURI_ARGS: ""
-    TARGET_IMAGE: "ubuntu:22.04"
+    TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest"
     PKG: "apt"
     APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
     NEED_RUST: "yes"
@@ -226,7 +226,7 @@ build_test_linux:
     FORMATS: "appimage,deb"
     CROSS: ""
     TAURI_ARGS: ""
-    TARGET_IMAGE: "ubuntu:22.04"
+    TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest"
     PKG: "apt"
     APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
     NEED_RUST: "yes"
@@ -303,7 +303,7 @@ build_prod_linux:
     FORMATS: "appimage,deb"
     CROSS: ""
     TAURI_ARGS: ""
-    TARGET_IMAGE: "ubuntu:22.04"
+    TARGET_IMAGE: "gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest"
     PKG: "apt"
     APT_PKGS: "libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf file wget curl build-essential pkg-config"
     NEED_RUST: "yes"

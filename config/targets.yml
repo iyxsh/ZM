@@ -10,10 +10,11 @@
 #                 zmseal-android-arm64-prod.apk
 #                 zmseal-web-any-prod.zip
 #
-# 【P0 说明】当前 runner 仅有 Linux docker executor，且开发机 Docker 守护进程未运行，
-#   故 P0 采用「基础镜像 + 运行时装依赖」策略（零本地镜像构建）。
-#   `docker/Dockerfile.builder-tauri-*` + `scripts/build-builder-images.sh` 已就绪，
-#   待有 Docker 环境时一次推送，即可把 CI 切到预构建 builder 镜像（提速，见 P1）。
+# 【构建策略】runner 为 Linux docker executor + 本地 docker 守护进程。
+#   P0 阶段用「基础镜像 + 运行时 ci-setup.sh 装依赖」；linux 现已切到预构建 builder 镜像
+#   （docker/Dockerfile.builder-tauri-linux + scripts/build-builder-images.sh 烘焙 apt/Rust/Node
+#   + Tauri AppImage 工具链，推送到项目 registry），CI 不再每轮从 github 重拉工具链（提速 ~4×）。
+#   android/windows 仍走基础镜像 + ci-setup（Phase 2 再烘焙）。
 # ============================================================
 
 product: zmseal
@@ -40,7 +41,7 @@ targets:
     kind: desktop
     formats: [appimage, deb]
     enabled: true
-    base: ubuntu:22.04
+    base: gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest
     pkg: apt
     apt:
       - libwebkit2gtk-4.1-dev

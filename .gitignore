@@ -60,3 +60,6 @@ src-tauri/static/index.html
 # Pipeline 终态观察器 / 临时调试脚本（后台监视与排查临时产物，勿入库）
 .zzm_*.py
 .zzm_*.log
+
+# ---- builder 镜像构建期工具链（二进制，由 build-builder-images.sh 自动下载，不入库）----
+docker/tauri-tools/

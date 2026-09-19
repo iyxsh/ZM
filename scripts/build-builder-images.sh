@@ -23,7 +23,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-REGISTRY="${REGISTRY:-192.168.56.11:5000/iyxsh/zm}"
+REGISTRY="${REGISTRY:-gitlab.local:5050/iyxsh/zm}"
 NODE_VER="${NODE_VER:-v22.14.0}"
 
 ALL_TARGETS=(linux android windows)
@@ -38,9 +38,38 @@ command -v docker >/dev/null 2>&1 || {
   exit 0
 }
 
+# ---- 确保 Tauri AppImage 工具链就位（仅 linux 构建需要）----
+#   这 5 个文件被固化进镜像、消除 CI 每轮从 github 重拉的 ~20min 耗时（流水线 #72 实证）。
+#   默认从 github releases 下载到 docker/tauri-tools/（已 gitignore，不入库）；
+#   若已存在则跳过，便于离线/复用。
+ensure_tauri_tools() {
+  local dir="docker/tauri-tools"
+  mkdir -p "$dir"
+  local files=(
+    "AppRun-x86_64|https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64"
+    "linuxdeploy-x86_64.AppImage|https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-x86_64.AppImage"
+    "linuxdeploy-plugin-gtk.sh|https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh"
+    "linuxdeploy-plugin-gstreamer.sh|https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/master/linuxdeploy-plugin-gstreamer.sh"
+    "linuxdeploy-plugin-appimage-x86_64.AppImage|https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage"
+  )
+  local f url
+  for e in "${files[@]}"; do
+    f="${e%%|*}"; url="${e##*|}"
+    if [ -s "$dir/$f" ]; then
+      log "tauri-tools 已存在，跳过：$f"
+    else
+      log "下载 tauri-tools/$f"
+      curl -fsSL --retry 5 --retry-delay 3 -o "$dir/$f" "$url" \
+        || { echo "✗ 下载失败：$url（请手动放置到 $dir/ 后重试）"; exit 1; }
+    fi
+  done
+  log "tauri-tools 就位：$(ls -1 "$dir" | tr '\n' ' ')"
+}
+
 for t in "${TARGETS[@]}"; do
   DF="docker/Dockerfile.builder-tauri-${t}"
   [ -f "$DF" ] || { echo "✗ 缺少 $DF"; exit 1; }
+  [ "$t" = "linux" ] && ensure_tauri_tools
   IMG="${REGISTRY}/builder-tauri-${t}:latest"
   log "构建 ${IMG}"
   docker build \

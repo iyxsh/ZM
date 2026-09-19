@@ -61,4 +61,18 @@ RUN case "$(uname -m)" in \
 ENV APPIMAGE_EXTRACT_AND_RUN=1 \
     CARGO_BUILD_JOBS=1
 
+# ---- Tauri AppImage 工具链（预烘焙，消除 CI 每轮从 github 重拉 ~20min）----
+#   决定性根因：Tauri bundling 阶段从 github 下载 AppRun / linuxdeploy / 各 plugin（流水线 #72 实证
+#   github 出网吞吐极慢，单次 ≥20min 且偶发 RST 重试）。把这些文件固化进镜像后，CI 不再访问 github。
+#   缓存目录 /root/.cache/tauri/ 是 Tauri 查找 AppImage 工具的标准位置（job 72 容器内已实测）。
+#   注意：tauri-tools/ 由 scripts/build-builder-images.sh 在构建前自动下载（已 gitignore，不入库）；
+#        若缺该目录，脚本会从 github releases 拉取，构建仍可一次完成。
+COPY tauri-tools/ /root/.cache/tauri/
+RUN chmod 755 \
+        /root/.cache/tauri/AppRun-x86_64 \
+        /root/.cache/tauri/linuxdeploy-x86_64.AppImage \
+        /root/.cache/tauri/linuxdeploy-plugin-gtk.sh \
+        /root/.cache/tauri/linuxdeploy-plugin-gstreamer.sh \
+        /root/.cache/tauri/linuxdeploy-plugin-appimage-x86_64.AppImage
+
 WORKDIR /app
