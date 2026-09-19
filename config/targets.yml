@@ -29,6 +29,10 @@ version: "1.0.0"
 #   formats    产物格式列表（进 MANIFEST 与 release 资产）
 #   enabled    是否纳入本轮 CI 矩阵（false = 留位，便于后续一键启用）
 #   base       docker 基础镜像（runner 拉取）
+#   rust_in_image  true=镜像已自带 Rust/Node 工具链
+#                  （如 builder 镜像的 /usr/local/{rustup,cargo}）⇒ 生成器**不**重定位 RUSTUP_HOME，
+#                  否则镜像里的 rustup shim 会去空的 .cache/rustup 找工具链而报
+#                  "no default toolchain"（流水线 #10 job 104 实证）。缺省 false=由 ci-setup 现装。
 #   apt        运行时需 apt/apk 安装的系统依赖
 #   cross      交叉编译类型：""=原生 / "android"=NDK / "xwin"=cargo-xwin
 #   tauri_args 追加给 `tauri build` 的参数
@@ -47,6 +51,7 @@ targets:
     # 此处曾列 libwebkit2gtk-4.1-dev/libxdo-dev/libssl-dev/libayatana-appindicator3-dev/
     # librsvg2-dev/libsoup-3.0-dev/patchelf + file/wget/curl/build-essential/pkg-config，均已入镜像。
     base: gitlab.local:5050/iyxsh/zm/builder-tauri-linux:latest
+    rust_in_image: true       # 镜像已含 Rust(cargo 1.98.1)/Node(v22.14.0) ⇒ 不重定位 RUSTUP_HOME
     pkg: apt
     apt: []
     cross: ""

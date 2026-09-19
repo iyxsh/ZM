@@ -66,7 +66,12 @@ export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 export PATH="$CARGO_HOME/bin:$PATH"
 
 if [ "$NEED_RUST" = "yes" ]; then
-  if command -v cargo >/dev/null 2>&1; then
+  # ★ 判据必须是「cargo 真能跑」，而非仅 `command -v cargo`：
+  #   镜像可能提供 rustup **shim**（/usr/local/cargo/bin/cargo），若 RUSTUP_HOME 被指向空目录，
+  #   shim 会打印 "error: rustup could not choose a version of cargo to run ... no default is configured"
+  #   却仍被 PATH 命中 ⇒ 被误判「Rust 已就绪」，构建阶段才炸（流水线 #10 job 104 实证）。
+  #   加上 --version 校验后，坏 shim 会落到安装分支自愈。
+  if command -v cargo >/dev/null 2>&1 && cargo --version >/dev/null 2>&1; then
     log "Rust 已就绪：$(cargo --version)"
   else
     log "安装 Rust 工具链（USTC 镜像，minimal profile）"

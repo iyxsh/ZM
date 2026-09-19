@@ -147,8 +147,11 @@ def variables_block(cfg):
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
   # ---- 缓存目录（落盘于工程目录内，便于 GitLab cache 收集）----
+  # ★ CARGO_HOME 可重定位（crate 下载到工程内，随 cache 复用）；RUSTUP_HOME 不可无条件重定位：
+  #   若目标镜像是 builder 镜像（Rust 装于 /usr/local/rustup），而 RUSTUP_HOME 被指到空的
+  #   .cache/rustup，镜像里的 rustup shim 会报 "no default toolchain"（流水线 #10 job 104 实证）。
+  #   故 RUSTUP_HOME 改由 build_jobs() 按 targets.yml 的 rust_in_image 逐 job 决定是否注入。
   CARGO_HOME: "$CI_PROJECT_DIR/.cache/cargo"
-  RUSTUP_HOME: "$CI_PROJECT_DIR/.cache/rustup"
   NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.cache/npm"
 """ % {"tauri_cli": cfg.get("tauri_cli", "2.11.4")}
 
@@ -265,6 +268,13 @@ def build_jobs(cfg):
             pure_static = t.get("kind") == "web"
             A("    NEED_RUST: \"%s\"" % ("no" if pure_static else "yes"))
             A("    NEED_NODE: \"%s\"" % ("no" if pure_static else "yes"))
+            # RUSTUP_HOME 仅在「镜像不自带 Rust」时注入（见 variables_block 注释）：
+            #   ① 自装目标（android/windows）：工具链落 .cache/rustup，随 cache 跨流水线复用；
+            #   ② 镜像自带（linux, rust_in_image=true）：保持镜像 ENV /usr/local/rustup，
+            #      否则镜像内 rustup shim 因找不到工具链而报 "no default toolchain"（job 104 实证）。
+            #   ③ 纯静态目标（web）：不涉及 Rust，无需注入。
+            if not pure_static and not t.get("rust_in_image"):
+                A("    RUSTUP_HOME: \"$CI_PROJECT_DIR/.cache/rustup\"")
             A("    TIER: \"%s\"" % tier["key"])
             A("    TIER_ENV: \"%s\"" % tier["env"])
             A("    PRODUCT: \"%s\"" % cfg["product"])
