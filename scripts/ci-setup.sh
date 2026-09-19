@@ -72,11 +72,13 @@ relocate_to_host_cache() {
   export NPM_CONFIG_CACHE="$ns/npm"
 
   # gradle-dist zip 也重定位（ci-setup 用 $CI_PROJECT_DIR/.cache/gradle-dist）
-  mkdir -p "$ns/gradle-dist"
-  if [ -d "$CI_PROJECT_DIR/.cache" ]; then
-    rm -rf "$CI_PROJECT_DIR/.cache/gradle-dist" 2>/dev/null || true
-    ln -sfn "$ns/gradle-dist" "$CI_PROJECT_DIR/.cache/gradle-dist"
-  fi
+  # ★ 必须先 mkdir -p "$CI_PROJECT_DIR/.cache"：relocate 在 ci-setup 开头跑，此刻该目录还不存在，
+  #   若用 `if [ -d ... ]` 守卫则 symlink 被跳过，gradle zip 会落到容器临时 checkout 目录
+  #   （不持久）⇒ 每轮重下（pipeline #17 job190 实测 301s 全耗在 gradle zip 下载）。
+  #   先建好该目录再软链，gradle zip 才真正落进 /cache 卷并跨 job 复用。
+  mkdir -p "$ns/gradle-dist" "$CI_PROJECT_DIR/.cache"
+  rm -rf "$CI_PROJECT_DIR/.cache/gradle-dist" 2>/dev/null || true
+  ln -sfn "$ns/gradle-dist" "$CI_PROJECT_DIR/.cache/gradle-dist"
 
   # ★ 把重定位结果落盘到 /cache 命名空间下的 dotenv，供 build-target.sh（独立子进程）source 继承。
   # 背景：before_script 的 ci-setup.sh 以「子进程」运行，其 export 不会向 script 步传播
