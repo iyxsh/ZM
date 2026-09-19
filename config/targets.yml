@@ -57,6 +57,7 @@ targets:
     pkg: apt
     apt: []
     cross: ""
+    host_cache: true              # 选项1：宿主 /cache 直挂替代 GitLab cache（消 ~124s 的 tar/gzip 往返）
     tauri_args: ""
 
   - id: web
