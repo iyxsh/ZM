@@ -248,8 +248,14 @@ EOF
   # ----------------------------------------------------------
   android)
     if [ ! -d src-tauri/gen/android ]; then
-      log "初始化 Android 工程（tauri android init）"
-      ( cd src-tauri && $TAURI_CLI android init --ci )
+      log "初始化 Android 工程（tauri android init --skip-targets-install）"
+      # --skip-targets-install（tauri-cli 2.x 提供）：init 默认会 `rustup target add` 全部 4 个
+      #   android std target（aarch64/armv7/i686/x86_64）。但本仓库只 `--target aarch64`
+      #   （见 CI 的 TAURI_ARGS），其余 3 个纯死重；它们又不在 builder 镜像里 ⇒ 每次 job 现下。
+      #   实证（pipeline #19 vs #20 同配置对照）：armv7 rust-std 下载 7s → 411s，
+      #   android build job 163.4s → 1015s（6.2×），纯粹是镜像站抖动 + 无谓依赖。
+      #   aarch64 由 builder 镜像预装 + ci-setup 兜底，故跳过安装是安全且零成本的。
+      ( cd src-tauri && $TAURI_CLI android init --ci --skip-targets-install )
     fi
     patch_gradle_distribution
     patch_android_gradle_memory

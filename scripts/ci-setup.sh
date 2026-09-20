@@ -41,7 +41,7 @@ relocate_to_host_cache() {
     return 0
   fi
   local ns="/cache/zzm-${TARGET:-unknown}-${CI_COMMIT_REF_SLUG:-na}"
-  log "宿主 /cache 直挂模式：命名空间 $ns"
+  log "/cache 持久卷直用模式：命名空间 $ns"
   mkdir -p "$ns"
 
   # cargo 注册表/构建缓存（CARGO_HOME 重定位；工具链仍在镜像 /usr/local/rustup，不受影响）
@@ -233,10 +233,12 @@ if [ "${CROSS:-}" = "android" ] || [ "${TARGET:-}" = "android" ]; then
     sdkmanager --install "platform-tools" "platforms;android-34" \
       "build-tools;34.0.0" "ndk;26.1.10909125"
   fi
-  # Rust android 目标：仅 aarch64（与镜像 L2-2 预装**一致**，否则其余 3 个 std target
-  #   会每次触发网络下载 —— 而 ZM android 只 `--target aarch64`，那 3 个是死重，占 ~388MB）。
-  #   镜像已含 aarch64 ⇒ 此行为 no-op；若以后要支持 armv7/i686/x86_64，必须**同步**
-  #   改镜像 Dockerfile + 此行，并重新烘镜像，否则变慢。
+  # Rust android 目标：仅 aarch64（与 builder 镜像预装**一致**）。镜像已含 ⇒ 本行是 no-op，
+  #   保留仅为兜底（镜像被换成不含 aarch64 的也能跑）。
+  #   ★ 真正会触发"其余 3 个 std target 每次现下"的是 `tauri android init`，
+  #     已由 build-target.sh 的 `--skip-targets-install` 关掉（那 3 个是死重：CI 只 --target aarch64）。
+  #     实证（pipeline #19 vs #20）：armv7 rust-std 下载 7s → 411s，android job 163.4s → 1015s。
+  #   若以后要支持 armv7/i686/x86_64，须**三处同步**：镜像 Dockerfile + 本行 + 去掉 skip 开关。
   command -v cargo >/dev/null 2>&1 && \
     rustup target add aarch64-linux-android >/dev/null 2>&1 || true
   log "ANDROID_HOME=$ANDROID_HOME NDK_HOME=$NDK_HOME"
