@@ -21,8 +21,19 @@
 #   L3  本镜像                              只放 ZM(tauri-windows) 专属差异
 #   维护与目录：devops-infra/ci-images/{README.md,catalog.yml,build.sh}
 #
-#   本层新增（windows 交叉专属）：nsis · lld/llvm/clang · libwebkit2gtk-4.1-dev/libssl-dev
-#     · rust target x86_64-pc-windows-msvc · cargo-xwin
+#   本层新增（windows 交叉专属）：nsis · lld/llvm/clang · rust target x86_64-pc-windows-msvc · cargo-xwin
+#
+# ---- ★ 依赖集合依据（证据，非推测）----
+#   config/targets.yml 的 windows 目标（项目自有的 CI 依赖**单一事实源**）其 apt 清单为：
+#       nsis lld llvm clang file wget curl build-essential pkg-config
+#   —— **不含 libwebkit2gtk-4.1-dev / libssl-dev**。
+#   ★ 旧版本文件曾与 linux builder 同法装 libwebkit2gtk-4.1-dev + libssl-dev
+#     （apt 层合计 ≈600MB 级），但 Windows 交叉构建**用不到**：
+#       · Windows 端 WebView 由系统 WebView2 提供，构建期不需要 webkitgtk；
+#       · cargo-xwin 走 MSVC SDK/CRT（xwin 自家下载），与 Linux 的 webkitgtk/libssl 无关。
+#     ⇒ 本次按「同一事实源」移除（与 docker/Dockerfile.builder-tauri-android:23-25 的先例同法）。
+#     ⚠ 该 builder 镜像当前**未被 CI 消费**（targets.yml windows `enabled:false`，base 仍是
+#       ubuntu:22.04）⇒ 本改动无 CI 回归面；P2 启用 windows 时须重跑本镜像并接上 builder 链。
 # ============================================================
 ARG CI_TC_NODE=gitlab.local:5050/iyxsh/ci-images/tc-node:latest
 FROM ${CI_TC_NODE}
@@ -31,9 +42,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # nsis = 安装包打包器；lld/llvm/clang = 交叉链接工具链
 # （ca-certificates/curl/wget/file/xz-utils/build-essential/pkg-config 由 L1 底座提供）
+# ★ 不装 libwebkit2gtk-4.1-dev / libssl-dev —— Windows 交叉不需要，见上方「依赖集合依据」。
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
         nsis lld llvm clang \
-        libwebkit2gtk-4.1-dev libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Rust 本体来自 tc-rust（L2）；此处补 windows 交叉 target + cargo-xwin。
