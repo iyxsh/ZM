@@ -12,7 +12,13 @@
 #
 # 【与 AstrologAsStar 的差异】
 #   AstrologAsStar 的 builder-* 已在 registry 中；本脚本产出 ZM 自己的 builder-*。
-#   registry 节点：192.168.56.11:5000（n8n VM 旁的 registry 主机）。
+#   registry = gitlab.local:5050（WSL2 平台内置 registry；旧的 192.168.56.11:5000 已随 PVE 退役）。
+#
+# 【镜像链（2026-09-20 起）】三个 builder 均不再自装 Rust/Node，改 FROM 共享工具链层：
+#     base-ubuntu-22.04 → tc-rust → tc-node → builder-tauri-<target>
+#   ⇒ 跑本脚本前，共享层必须已在 registry 中。首次或层更新后先执行：
+#       bash devops-infra/ci-images/build.sh tc-rust tc-node      # 顺序不能反
+#   本脚本会做预检：缺 tc-node 就先尝试 pull，仍失败即中止（不静默降级）。
 #
 # 【P0 说明】当前开发机 Docker 守护进程不可用，且 runner 侧走「基础镜像 + ci-setup.sh」，
 #   故本脚本在 P0 不必执行。P1 启用 android / P2 启用 windows 时建议先跑本脚本，
@@ -20,11 +26,39 @@
 # ============================================================
 set -euo pipefail
 
+# ------------------------------------------------------------
+# ① Windows 侧：自动转交 WSL 执行（与 devops-infra/ci-images/build.sh 同范式）
+#    docker 守护进程在 WSL 发行版内，宿主 git-bash 里 `command -v docker` 是空的。
+#    旧版脚本在此情形下会打印「P0 无需执行」并 **exit 0** —— 看起来像成功，实则什么都没做，
+#    是个会误导人的陷阱。现在改为自动转交，宿主与 WSL 内调用同一份文件、行为一致。
+# ------------------------------------------------------------
+WSL_DISTRO="${WSL_DISTRO:-Ubuntu}"
+if ! grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+  SELF_POSIX="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+  case "$SELF_POSIX" in
+    /[a-zA-Z]/*)
+      # ★★ 盘符必须**转小写**：git-bash 的 $PWD 可能是 /E/...，而 WSL 侧只有 /mnt/e/...
+      #    （NTFS 大小写不敏感，但 WSL 的 drvfs 挂载点是小写）⇒ 原样保留大小写会
+      #    `/usr/bin/bash: /mnt/E/...: No such file or directory`。2026-09-20 实测踩到。
+      _drv="$(printf '%s' "$SELF_POSIX" | sed -E 's|^/([a-zA-Z])/.*$|\1|' | tr 'A-Z' 'a-z')"
+      _rest="$(printf '%s' "$SELF_POSIX" | sed -E 's|^/[a-zA-Z]/||')"
+      SELF_WSL="/mnt/$_drv/$_rest" ;;
+    *) SELF_WSL="$SELF_POSIX" ;;
+  esac
+  echo ">>> [Windows] 转交 WSL 发行版 '${WSL_DISTRO}' 执行：$SELF_WSL"
+  FWD=""
+  for v in REGISTRY CI_TC_NODE GITLAB_PAT_FILE; do
+    eval "val=\${$v-}"
+    [ -n "$val" ] && FWD="$FWD $v='$val'"
+  done
+  exec wsl.exe -d "$WSL_DISTRO" -u root --exec /usr/bin/bash -lc "$FWD /usr/bin/bash '$SELF_WSL'${1:+ $*}"
+fi
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 REGISTRY="${REGISTRY:-gitlab.local:5050/iyxsh/zm}"
-NODE_VER="${NODE_VER:-v22.14.0}"
+CI_TC_NODE="${CI_TC_NODE:-gitlab.local:5050/iyxsh/ci-images/tc-node:latest}"
 
 ALL_TARGETS=(linux android windows)
 if [ "$#" -gt 0 ]; then TARGETS=("$@"); else TARGETS=("${ALL_TARGETS[@]}"); fi
@@ -39,9 +73,10 @@ command -v docker >/dev/null 2>&1 || {
 }
 
 # ---- 登录 registry ----
-#   本 builder 的 Dockerfile 以 ARG CI_BASE 引用**私有**共享基础镜像
-#   gitlab.local:5050/iyxsh/ci-images/base-ubuntu-22.04（由 devops-infra/ci-images 维护），
-#   故构建前须能拉取该私有仓；推送本镜像同样需要登录。
+#   本 builder 的 Dockerfile 以 ARG CI_TC_NODE 引用**私有**共享工具链层
+#   gitlab.local:5050/iyxsh/ci-images/tc-node（由 devops-infra/ci-images 维护，
+#   链：base-ubuntu-22.04 → tc-rust → tc-node），故构建前须能拉取该私有仓；
+#   推送本镜像同样需要登录。
 REG_HOST="${REGISTRY%%/*}"
 PAT_FILE="${GITLAB_PAT_FILE:-/mnt/e/data/gitCode/AIO/devops-infra/.secrets/gitlab_pat.txt}"
 if [ -f "$PAT_FILE" ]; then
@@ -51,6 +86,18 @@ if [ -f "$PAT_FILE" ]; then
     log "⚠ $REG_HOST 登录失败（若相关镜像已在本地缓存，构建仍可继续）"
   fi
 fi
+
+# ---- 预检：共享工具链层 tc-node 必须到位（缺则 pull，失败即中止，不静默降级）----
+if ! docker image inspect "$CI_TC_NODE" >/dev/null 2>&1; then
+  log "本地缺 $CI_TC_NODE，尝试 pull…"
+  if ! docker pull --platform linux/amd64 "$CI_TC_NODE"; then
+    echo "✗ 拉取失败：$CI_TC_NODE" >&2
+    echo "  请先在平台仓构建并推送共享工具链层（顺序不能反）：" >&2
+    echo "      bash devops-infra/ci-images/build.sh tc-rust tc-node" >&2
+    exit 1
+  fi
+fi
+log "共享工具链层就位：$CI_TC_NODE"
 
 # ---- 确保 Tauri AppImage 工具链就位（仅 linux 构建需要）----
 #   这 5 个文件被固化进镜像、消除 CI 每轮从 github 重拉的 ~20min 耗时（流水线 #72 实证）。
@@ -107,7 +154,7 @@ for t in "${TARGETS[@]}"; do
   #   清单即可绕开 attestation 子清单，push 一次成功。
   docker build \
     --platform linux/amd64 \
-    --build-arg "NODE_VER=${NODE_VER}" \
+    --provenance=false --sbom=false \
     -f "$DF" \
     -t "$IMG" \
     docker/

@@ -9,48 +9,38 @@
 #   产物必须先经 verify + 真机冒烟再纳入发布；
 #   若追求稳定，可注册 Windows runner 走原生 `tauri build`（矩阵已留位）。
 #   MSI(WiX) 无法在 Linux 交叉，必须 Windows runner。
+#
+# ---- 镜像链（2026-09-20 起迁入共享镜像体系）----
+#   ★ 本文件此前**漏迁**，仍 `FROM ubuntu:22.04` 并自己 sed 镜像源 + 重装
+#     ca-certificates/curl/wget/file/xz-utils/build-essential/pkg-config，
+#     与另外两个 ZM builder 的「FROM 共享底座」范式不一致 ⇒ 本次一并迁齐。
+#   L0  ubuntu:22.04（官方）
+#   L1  iyxsh/ci-images/base-ubuntu-22.04   平台公共底座（USTC 源 + 上述公共工具链）
+#   L2  iyxsh/ci-images/tc-rust             共享 Rust 工具链（rustup/cargo + USTC crates）
+#   L2  iyxsh/ci-images/tc-node             ★ 本 builder 的 FROM（= base + Rust + Node）
+#   L3  本镜像                              只放 ZM(tauri-windows) 专属差异
+#   维护与目录：devops-infra/ci-images/{README.md,catalog.yml,build.sh}
+#
+#   本层新增（windows 交叉专属）：nsis · lld/llvm/clang · libwebkit2gtk-4.1-dev/libssl-dev
+#     · rust target x86_64-pc-windows-msvc · cargo-xwin
 # ============================================================
-FROM ubuntu:22.04
+ARG CI_TC_NODE=gitlab.local:5050/iyxsh/ci-images/tc-node:latest
+FROM ${CI_TC_NODE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN sed -i 's|archive.ubuntu.com|mirrors.ustc.edu.cn|g; \
-            s|security.ubuntu.com|mirrors.ustc.edu.cn|g' /etc/apt/sources.list
-
 # nsis = 安装包打包器；lld/llvm/clang = 交叉链接工具链
+# （ca-certificates/curl/wget/file/xz-utils/build-essential/pkg-config 由 L1 底座提供）
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-        ca-certificates curl wget file xz-utils \
-        build-essential pkg-config \
         nsis lld llvm clang \
         libwebkit2gtk-4.1-dev libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-ENV RUSTUP_HOME=/usr/local/rustup \
-    CARGO_HOME=/usr/local/cargo \
-    PATH=/usr/local/cargo/bin:$PATH \
-    RUSTUP_DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static \
-    RUSTUP_UPDATE_ROOT=https://mirrors.ustc.edu.cn/rust-static/rustup \
-    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-      | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path \
-    && mkdir -p "$CARGO_HOME" \
-    && printf '[source.crates-io]\nreplace-with = "ustc"\n\n[source.ustc]\nregistry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"\n\n[net]\ngit-fetch-with-cli = true\n' > "$CARGO_HOME/config.toml" \
-    && rustup target add x86_64-pc-windows-msvc \
-    && cargo install --locked cargo-xwin
-
-# ---- Node.js（@tauri-apps/cli 需要）----
-ARG NODE_VER=v22.14.0
-RUN case "$(uname -m)" in \
-        x86_64) NARCH=x64 ;; aarch64) NARCH=arm64 ;; *) NARCH=x64 ;; \
-    esac \
-    && curl -fsSL -o /tmp/node.tar.xz \
-        "https://npmmirror.com/mirrors/node/${NODE_VER}/node-${NODE_VER}-linux-${NARCH}.tar.xz" \
-    && mkdir -p /usr/local/node \
-    && tar -xJf /tmp/node.tar.xz -C /usr/local/node --strip-components=1 \
-    && ln -sf /usr/local/node/bin/node /usr/local/bin/node \
-    && ln -sf /usr/local/node/bin/npm  /usr/local/bin/npm \
-    && ln -sf /usr/local/node/bin/npx  /usr/local/bin/npx \
-    && rm -f /tmp/node.tar.xz
+# Rust 本体来自 tc-rust（L2）；此处补 windows 交叉 target + cargo-xwin。
+# ★ RUSTUP_HOME/CARGO_HOME/RUSTUP_DIST_SERVER 等 ENV 由 tc-rust 层带入，无需重复声明。
+RUN rustup target add x86_64-pc-windows-msvc \
+    && cargo install --locked cargo-xwin \
+    && cargo-xwin --version
 
 # cargo-xwin 需预取 Windows SDK/CRT（首次构建会下载，缓存到卷以便复用）
 ENV XWIN_CACHE_DIR=/opt/xwin-cache \

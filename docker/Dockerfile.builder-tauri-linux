@@ -4,60 +4,42 @@
 # 推送到 ${BUILDER_REGISTRY}；由 scripts/build-builder-images.sh 调用。
 # 范式对标 AstrologAsStar docker/Dockerfile.builder-*。
 #
-# 用途：把「装依赖 + 装 Rust」固化进镜像，使 CI job 免去每次安装（P1 提速）。
+# 用途：把「装依赖 + 装 Rust/Node」固化进镜像，使 CI job 免去每次安装（P1 提速）。
 #      P0 阶段 runner 侧 Docker 尚未就绪，CI 直接使用基础镜像 + scripts/ci-setup.sh，
 #      本文件为 P1 就绪后切换使用。
 # ============================================================
-# ---- Layer 1：共享公共底座（跨项目去重复用）----
-#   OS + USTC 镜像源 + 公共工具链 已固化为 iyxsh/ci-images/base-ubuntu-22.04，
-#   由 devops-infra/ci-images/build.sh 维护。本镜像只叠加 ZM(Tauri) 专属依赖，
-#   使底座层在 registry 全局 blob 存储中只存一份，被所有项目的 builder 共享。
-#   仓库/构建说明：devops-infra/ci-images/README.md
-ARG CI_BASE=gitlab.local:5050/iyxsh/ci-images/base-ubuntu-22.04:latest
-FROM ${CI_BASE}
+# ---- 镜像链（2026-09-20 起改用共享工具链层）----
+#   L0  ubuntu:22.04（官方）
+#   L1  iyxsh/ci-images/base-ubuntu-22.04   平台公共底座（USTC 源 + cmake/build-essential/
+#                                            git/curl/wget/jq/file/xz-utils/unzip/python3）
+#   L2  iyxsh/ci-images/tc-rust             共享 Rust 工具链（rustup/cargo + USTC crates）
+#   L2  iyxsh/ci-images/tc-node             ★ 本 builder 的 FROM（= base + Rust + Node）
+#   L3  本镜像                              只放 ZM(tauri-linux) 专属差异
+#
+#   ★ 为什么改：Rust 与 Node 的装法原先在本目录三个 Dockerfile 里**逐字重复**，
+#     registry 里存了三份近重复层，新 Rust/Tauri 项目还要再抄一遍。抽成 tc-rust /
+#     tc-node 后，这两个层被三个目标平台共同挂载（一份 blob）。
+#     维护与目录：devops-infra/ci-images/{README.md,catalog.yml,build.sh}
+#
+#   本层新增（全部是 tauri-linux 专属，不可跨平台共享）：
+#     libwebkit2gtk-4.1-dev  WebView（soup3 一代）
+#     libxdo-dev             剪贴板/输入模拟
+#     libayatana-appindicator3-dev  托盘
+#     librsvg2-dev / libsoup-3.0-dev
+#     patchelf               AppImage 打包必需
+#     （ca-certificates/curl/wget/file/xz-utils/build-essential/pkg-config/USTC 源改写
+#       与 Rust/Node 均由 L1/L2 提供，此处不再重复）
+
+ARG CI_TC_NODE=gitlab.local:5050/iyxsh/ci-images/tc-node:latest
+FROM ${CI_TC_NODE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# ---- Layer 2：ZM 专属构建依赖 ----
-#   libwebkit2gtk-4.1-dev : WebView（soup3 一代）
-#   libxdo-dev            : 剪贴板/输入模拟
-#   libayatana-appindicator3-dev : 托盘
-#   patchelf              : AppImage 打包必需
-#   （ca-certificates/curl/wget/file/xz-utils/build-essential/pkg-config
-#     与 USTC 源改写均由 base 提供，此处不再重复）
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
         libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
         libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev \
         patchelf \
     && rm -rf /var/lib/apt/lists/*
-
-# ---- Rust 工具链（USTC 镜像 + crates 稀疏索引）----
-ENV RUSTUP_HOME=/usr/local/rustup \
-    CARGO_HOME=/usr/local/cargo \
-    PATH=/usr/local/cargo/bin:$PATH \
-    RUSTUP_DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static \
-    RUSTUP_UPDATE_ROOT=https://mirrors.ustc.edu.cn/rust-static/rustup \
-    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-      | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path \
-    && mkdir -p "$CARGO_HOME" \
-    && printf '[source.crates-io]\nreplace-with = "ustc"\n\n[source.ustc]\nregistry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"\n\n[net]\ngit-fetch-with-cli = true\n' > "$CARGO_HOME/config.toml" \
-    && rustc --version && cargo --version
-
-# ---- Node.js（npmmirror；供 @tauri-apps/cli）----
-ARG NODE_VER=v22.14.0
-RUN case "$(uname -m)" in \
-        x86_64) NARCH=x64 ;; aarch64) NARCH=arm64 ;; *) NARCH=x64 ;; \
-    esac \
-    && curl -fsSL -o /tmp/node.tar.xz \
-        "https://npmmirror.com/mirrors/node/${NODE_VER}/node-${NODE_VER}-linux-${NARCH}.tar.xz" \
-    && mkdir -p /usr/local/node \
-    && tar -xJf /tmp/node.tar.xz -C /usr/local/node --strip-components=1 \
-    && ln -sf /usr/local/node/bin/node /usr/local/bin/node \
-    && ln -sf /usr/local/node/bin/npm  /usr/local/bin/npm \
-    && ln -sf /usr/local/node/bin/npx  /usr/local/bin/npx \
-    && rm -f /tmp/node.tar.xz \
-    && node --version && npm --version
 
 # 容器内 AppImage 打包需绕开 FUSE
 ENV APPIMAGE_EXTRACT_AND_RUN=1 \
