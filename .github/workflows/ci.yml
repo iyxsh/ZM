@@ -156,6 +156,14 @@ jobs:
           CI_COMMIT_REF_SLUG: ${{ github.ref_name }}
         run: bash scripts/build-target.sh
 
+      # GitHub artifact transport is zip-based and does not preserve file modes.
+      # Record which files carry the executable bit so the verify job can restore
+      # the exact state produced by the build before running its checks.
+      - name: Record executable bits
+        run: |
+          find dist -type f -perm -u+x -printf '%P\n' | sort > dist/.execbits || true
+          echo "executable entries: $(wc -l < dist/.execbits)"
+
       - name: Upload dist artifact
         uses: actions/upload-artifact@v4
         with:
@@ -219,6 +227,21 @@ jobs:
         with:
           name: dist-${{ matrix.target }}-${{ needs.resolve_tier.outputs.tier }}
           path: dist/
+
+      # Restore the executable bits recorded by the build job, because the zip
+      # based artifact transport drops file modes. Removing the manifest keeps
+      # the verified file set identical to what the build produced.
+      - name: Restore executable bits
+        run: |
+          if [ -s dist/.execbits ]; then
+            while IFS= read -r rel; do
+              [ -n "$rel" ] && chmod +x "dist/$rel"
+            done < dist/.execbits
+            echo "restored $(wc -l < dist/.execbits) executable entries"
+          else
+            echo "no executable entries recorded"
+          fi
+          rm -f dist/.execbits
 
       - name: Verify artifact
         env:
