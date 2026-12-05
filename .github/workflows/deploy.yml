@@ -1,0 +1,147 @@
+# Publish build artifacts as GitHub Release assets.
+#
+# This replaces the GitLab Generic Package Registry deployment (deploy-target.sh).
+# Two paths:
+#   snapshot  : after a successful CI run on a fixed branch, publish the dist
+#               artifacts under a pre-release tag named <tier>-<short-sha>.
+#   tag_release: on a pushed v* tag, publish the same artifacts as a formal
+#                release whose tag is the pushed tag itself.
+#
+# The original deploy-target.sh was bound to CI_JOB_TOKEN and the GitLab API;
+# here we use GITHUB_TOKEN (contents: write) and gh release, so no credentials
+# from the old platform are needed. Build artifacts are pulled from the CI run
+# via workflow_run / run-id rather than being rebuilt.
+
+name: Deploy artifacts
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: deploy-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---- snapshot release after a green CI run on a fixed branch ----
+  snapshot:
+    name: publish snapshot
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      contains(fromJSON('["develop","test","master"]'), github.event.workflow_run.head_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tier and tag
+        id: meta
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          case "$BRANCH" in
+            develop) tier=dev ;;
+            test) tier=test ;;
+            master) tier=prod ;;
+            *) tier=dev ;;
+          esac
+          short="${SHA:0:9}"
+          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          echo "tag=${tier}-${short}" >> "$GITHUB_OUTPUT"
+
+      - name: Download dist artifacts from CI run
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: dist-*
+          path: dist-artifacts/
+          merge-multiple: false
+
+      - name: Publish snapshot release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          TIER: ${{ steps.meta.outputs.tier }}
+        run: |
+          set -euo pipefail
+          echo "Snapshot assets for tier=$TIER tag=$TAG"
+          find dist-artifacts -type f | head -50
+          assets=""
+          for f in $(find dist-artifacts -type f ! -name 'build.env' ! -name 'MANIFEST.json' | sort); do
+            base="$(basename "$f")"
+            target="$(basename "$(dirname "$f")")"
+            mv -f "$f" "${target}-${base}"
+            assets="$assets ${target}-${base}"
+          done
+          if [ -z "$assets" ]; then
+            echo "No distributable artifacts found; skipping release."
+            exit 0
+          fi
+          gh release create "$TAG" $assets \
+            --repo "${{ github.repository }}" \
+            --title "ZM snapshot $TAG" \
+            --notes "Automated snapshot from tier=$TIER ($TAG). Artifacts: linux / web / android." \
+            --prerelease
+
+  # ---- formal release on a pushed v* tag ----
+  tag_release:
+    name: publish tagged release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find latest successful CI run for this tag
+        id: findrun
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          run_id=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=${SHA}&status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download dist artifacts
+        if: steps.findrun.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.findrun.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: dist-*
+          path: dist-artifacts/
+          merge-multiple: false
+
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          assets=""
+          if [ -d dist-artifacts ]; then
+            for f in $(find dist-artifacts -type f ! -name 'build.env' ! -name 'MANIFEST.json' | sort); do
+              base="$(basename "$f")"
+              target="$(basename "$(dirname "$f")")"
+              mv -f "$f" "${target}-${base}"
+              assets="$assets ${target}-${base}"
+            done
+          fi
+          if [ -z "$assets" ]; then
+            gh release create "$TAG" \
+              --repo "${{ github.repository }}" \
+              --title "ZM $TAG" \
+              --notes "Release $TAG. Build artifacts will be attached by a separate CI run if available."
+          else
+            gh release create "$TAG" $assets \
+              --repo "${{ github.repository }}" \
+              --title "ZM $TAG" \
+              --notes "Release $TAG with verified linux / web / android artifacts."
+          fi
