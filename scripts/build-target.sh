@@ -25,7 +25,7 @@ set -euo pipefail
 # ci-setup.sh 在 before_script 以子进程运行，其 export 不向本 script 步传播；
 # 它把重定位后的 CARGO_HOME/ANDROID_HOME/GRADLE_USER_HOME 等写进 /cache 命名空间下的 dotenv，
 # 本步 source 继承（命名空间 = /cache/zzm-${TARGET}-${CI_COMMIT_REF_SLUG}，与 ci-setup 一致）。
-HC_NS="/cache/zzm-${TARGET:-unknown}-${CI_COMMIT_REF_SLUG:-na}"
+HC_NS="${ZM_CACHE_ROOT:-/cache}/zzm-${TARGET:-unknown}-${CI_COMMIT_REF_SLUG:-na}"
 if [ -f "$HC_NS/.host_cache.env" ]; then
   . "$HC_NS/.host_cache.env"
   echo ">>> [build-target] 已继承 host_cache 环境：ANDROID_HOME=$ANDROID_HOME CARGO_HOME=$CARGO_HOME GRADLE_USER_HOME=$GRADLE_USER_HOME"
@@ -214,6 +214,13 @@ case "$TARGET" in
     collect "$LB/appimage" "*.AppImage"        "${NAME}.AppImage"
     collect "$LB/appimage" "*.AppImage.tar.gz" "${NAME}.AppImage.tar.gz"
     collect "$LB/deb"      "*.deb"             "${NAME}.deb"
+    # Depending on the host umask the bundled AppImage may land without the
+    # executable bit; normalize it so the artifact is directly runnable and
+    # passes the verify stage on every runner.
+    if [ -f "$DIST/${NAME}.AppImage" ]; then
+      chmod +x "$DIST/${NAME}.AppImage"
+      log "已置 AppImage 可执行位"
+    fi
     ;;
 
   # ----------------------------------------------------------
