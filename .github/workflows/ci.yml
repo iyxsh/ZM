@@ -1,0 +1,255 @@
+# GitHub Actions equivalent of ZM's 27-job GitLab CI.
+#
+# The original pipeline runs one tier per branch, so this workflow derives the
+# tier from the branch and runs only that tier's jobs on each event:
+#   develop -> dev tier; test -> test tier; master/tag -> prod tier.
+# Pull requests are gated by their TARGET branch, matching the GitLab MR rule.
+#
+# Job map (per event, only the active tier actually runs):
+#   dual_engine (1) : Python <-> JS consistency gate (correctness gate)
+#   build       (3) : linux / web / android, from GHCR builders
+#   verify      (3) : artifact integrity, one per build target
+#   deploy/release : handled by deploy.yml (snapshot + tag_release jobs)
+#
+# Adaptations from the GitLab original:
+#   - builders come from ghcr.io/iyxsh/zm/builder-tauri-* (not gitlab.local:5050);
+#   - the host /cache bind mount is replaced by actions/cache via ZM_CACHE_ROOT;
+#   - artifacts travel via upload/download-artifact instead of GitLab artifacts;
+#   - android pins NDK r26d, installed by ci-setup into the relocatable cache.
+
+name: CI
+
+on:
+  push:
+    branches: [develop, test, master]
+    tags: ['v*']
+  pull_request:
+    branches: [develop, test, master]
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GHCR_OWNER: ghcr.io/iyxsh
+
+jobs:
+  # ---- derive active tier once, shared by all jobs ----
+  resolve_tier:
+    name: resolve tier
+    runs-on: ubuntu-latest
+    outputs:
+      tier: ${{ steps.out.outputs.tier }}
+      tier_env: ${{ steps.out.outputs.tier_env }}
+    steps:
+      - name: Determine tier from branch
+        id: out
+        run: |
+          br="${{ github.base_ref }}"
+          if [ -z "$br" ]; then br="${{ github.ref_name }}"; fi
+          case "$br" in
+            test)
+              echo "tier=test" >> "$GITHUB_OUTPUT"; echo "tier_env=testing" >> "$GITHUB_OUTPUT" ;;
+            master|v*)
+              echo "tier=prod" >> "$GITHUB_OUTPUT"; echo "tier_env=production" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "tier=dev" >> "$GITHUB_OUTPUT"; echo "tier_env=development" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  # ---- dual-engine consistency gate ----
+  dual_engine:
+    name: dual_engine [${{ needs.resolve_tier.outputs.tier }}]
+    runs-on: ubuntu-latest
+    needs: resolve_tier
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python3 -m pip install --quiet pillow numpy
+
+      - name: Run dual-engine consistency gate
+        env:
+          TIER: ${{ needs.resolve_tier.outputs.tier }}
+        run: |
+          set -e
+          echo ">>> JS engine self-check"
+          node test_engine.js
+          echo ">>> Console UI link check"
+          node test_ui.js
+          echo ">>> Python <-> JS rendering parity"
+          python3 scripts/dual_engine_check.py
+          echo "DUAL-ENGINE CONSISTENCY PASSED"
+
+  # ---- build native targets (linux/android) from GHCR builder containers ----
+  build:
+    name: build_${{ matrix.target }} [${{ needs.resolve_tier.outputs.tier }}]
+    runs-on: ubuntu-latest
+    needs: [resolve_tier, dual_engine]
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - target: linux
+            arch: x86_64
+            formats: appimage,deb
+            image: ghcr.io/iyxsh/zm/builder-tauri-linux:latest
+          - target: android
+            arch: arm64
+            formats: apk,aab
+            image: ghcr.io/iyxsh/zm/builder-tauri-android:latest
+    container: ${{ matrix.image }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache cargo and target
+        if: matrix.target != 'web'
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/cargo
+            src-tauri/target
+          key: zzm-cargo-${{ matrix.target }}-${{ needs.resolve_tier.outputs.tier }}-${{ github.sha }}
+          restore-keys: zzm-cargo-${{ matrix.target }}-${{ needs.resolve_tier.outputs.tier }}-
+
+      - name: Cache android SDK and gradle
+        if: matrix.target == 'android'
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/android-sdk
+            .cache/gradle
+            .cache/gradle-dist
+          key: zzm-android-${{ needs.resolve_tier.outputs.tier }}-${{ github.sha }}
+          restore-keys: zzm-android-${{ needs.resolve_tier.outputs.tier }}-
+
+      - name: Prepare environment
+        env:
+          TARGET: ${{ matrix.target }}
+          PKG: apt
+          NEED_RUST: 'yes'
+          NEED_NODE: 'yes'
+          USE_HOST_CACHE: '1'
+          ZM_CACHE_ROOT: ${{ github.workspace }}/.cache
+          CI_PROJECT_DIR: ${{ github.workspace }}
+          CI_COMMIT_REF_SLUG: ${{ github.ref_name }}
+        run: bash scripts/ci-setup.sh
+
+      - name: Build target
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+          FORMATS: ${{ matrix.formats }}
+          TIER: ${{ needs.resolve_tier.outputs.tier }}
+          TIER_ENV: ${{ needs.resolve_tier.outputs.tier_env }}
+          PRODUCT: zmseal
+          USE_HOST_CACHE: '1'
+          ZM_CACHE_ROOT: ${{ github.workspace }}/.cache
+          CI_PROJECT_DIR: ${{ github.workspace }}
+          CI_COMMIT_REF_SLUG: ${{ github.ref_name }}
+        run: bash scripts/build-target.sh
+
+      # GitHub artifact transport is zip-based and does not preserve file modes.
+      # Record which files carry the executable bit so the verify job can restore
+      # the exact state produced by the build before running its checks.
+      # The manifest name must not start with a dot: upload-artifact excludes
+      # hidden files by default.
+      - name: Record executable bits
+        run: |
+          find dist -type f -perm -u+x -printf '%P\n' | sort > dist/execbits.txt || true
+          echo "executable entries: $(wc -l < dist/execbits.txt)"
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}-${{ needs.resolve_tier.outputs.tier }}
+          path: dist/
+          retention-days: 7
+
+  # ---- build web target on the runner directly (pure static, no builder image) ----
+  build_web:
+    name: build_web [${{ needs.resolve_tier.outputs.tier }}]
+    runs-on: ubuntu-latest
+    needs: [resolve_tier, dual_engine]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build web bundle
+        env:
+          TARGET: web
+          ARCH: any
+          FORMATS: zip
+          TIER: ${{ needs.resolve_tier.outputs.tier }}
+          TIER_ENV: ${{ needs.resolve_tier.outputs.tier_env }}
+          PRODUCT: zmseal
+          CI_PROJECT_DIR: ${{ github.workspace }}
+          CI_COMMIT_REF_SLUG: ${{ github.ref_name }}
+        run: bash scripts/build-target.sh
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-web-${{ needs.resolve_tier.outputs.tier }}
+          path: dist/
+          retention-days: 7
+
+  # ---- verify matrix: artifact integrity per target ----
+  verify:
+    name: verify_${{ matrix.target }} [${{ needs.resolve_tier.outputs.tier }}]
+    runs-on: ubuntu-latest
+    needs: [resolve_tier, build, build_web]
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - target: linux
+            arch: x86_64
+            formats: appimage,deb
+          - target: web
+            arch: any
+            formats: zip
+          - target: android
+            arch: arm64
+            formats: apk,aab
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}-${{ needs.resolve_tier.outputs.tier }}
+          path: dist/
+
+      # Restore the executable bits recorded by the build job, because the zip
+      # based artifact transport drops file modes. Removing the manifest keeps
+      # the verified file set identical to what the build produced.
+      - name: Restore executable bits
+        run: |
+          if [ -s dist/execbits.txt ]; then
+            while IFS= read -r rel; do
+              [ -n "$rel" ] && chmod +x "dist/$rel"
+            done < dist/execbits.txt
+            echo "restored $(wc -l < dist/execbits.txt) executable entries"
+          else
+            echo "no executable entries recorded"
+          fi
+          rm -f dist/execbits.txt
+
+      - name: Verify artifact
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+          FORMATS: ${{ matrix.formats }}
+          TIER: ${{ needs.resolve_tier.outputs.tier }}
+          PRODUCT: zmseal
+        run: bash scripts/verify-target.sh
