@@ -36,11 +36,15 @@ log() { printf '\n\033[1;36m>>> [ci-setup]\033[0m %s\n' "$*"; }
 # 隔离：命名空间含 $TARGET + $CI_COMMIT_REF_SLUG，与原 cache:key 等价，避免跨 target/分支互踩。
 # 安全：仅 ZM 使用 /cache/zzm-* 前缀，不触碰其它项目缓存，故无需改 runner config.toml。
 relocate_to_host_cache() {
-  if [ ! -d /cache ] || [ ! -w /cache ]; then
-    log "宿主 /cache 不可用，退回默认（GitLab cache）行为"
+  # ZM_CACHE_ROOT lets non-GitLab CI (e.g. GitHub Actions) point the persistent
+  # cache at a workspace-backed directory that actions/cache can save/restore.
+  # Default stays /cache, so the GitLab host-cache behavior is unchanged.
+  local cache_root="${ZM_CACHE_ROOT:-/cache}"
+  if [ ! -d "$cache_root" ] || [ ! -w "$cache_root" ]; then
+    log "持久缓存目录 $cache_root 不可用，退回默认（GitLab cache）行为"
     return 0
   fi
-  local ns="/cache/zzm-${TARGET:-unknown}-${CI_COMMIT_REF_SLUG:-na}"
+  local ns="${cache_root}/zzm-${TARGET:-unknown}-${CI_COMMIT_REF_SLUG:-na}"
   log "/cache 持久卷直用模式：命名空间 $ns"
   mkdir -p "$ns"
 
