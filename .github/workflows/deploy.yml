@@ -74,7 +74,7 @@ jobs:
           echo "Snapshot assets for tier=$TIER tag=$TAG"
           find dist-artifacts -type f | head -50
           assets=""
-          for f in $(find dist-artifacts -type f ! -name 'build.env' ! -name 'MANIFEST.json' | sort); do
+          for f in $(find dist-artifacts -type f ! -name 'build.env' ! -name 'MANIFEST.json' ! -name 'execbits.txt' ! -empty | sort); do
             base="$(basename "$f")"
             target="$(basename "$(dirname "$f")")"
             mv -f "$f" "${target}-${base}"
@@ -127,7 +127,7 @@ jobs:
           set -euo pipefail
           assets=""
           if [ -d dist-artifacts ]; then
-            for f in $(find dist-artifacts -type f ! -name 'build.env' ! -name 'MANIFEST.json' | sort); do
+            for f in $(find dist-artifacts -type f ! -name 'build.env' ! -name 'MANIFEST.json' ! -name 'execbits.txt' ! -empty | sort); do
               base="$(basename "$f")"
               target="$(basename "$(dirname "$f")")"
               mv -f "$f" "${target}-${base}"
