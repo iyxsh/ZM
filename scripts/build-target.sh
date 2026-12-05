@@ -214,6 +214,13 @@ case "$TARGET" in
     collect "$LB/appimage" "*.AppImage"        "${NAME}.AppImage"
     collect "$LB/appimage" "*.AppImage.tar.gz" "${NAME}.AppImage.tar.gz"
     collect "$LB/deb"      "*.deb"             "${NAME}.deb"
+    # Depending on the host umask the bundled AppImage may land without the
+    # executable bit; normalize it so the artifact is directly runnable and
+    # passes the verify stage on every runner.
+    if [ -f "$DIST/${NAME}.AppImage" ]; then
+      chmod +x "$DIST/${NAME}.AppImage"
+      log "已置 AppImage 可执行位"
+    fi
     ;;
 
   # ----------------------------------------------------------

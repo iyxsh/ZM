@@ -9,7 +9,7 @@
 #   dual_engine (1) : Python <-> JS consistency gate (correctness gate)
 #   build       (3) : linux / web / android, from GHCR builders
 #   verify      (3) : artifact integrity, one per build target
-#   deploy/release : handled by deploy.yml and release.yml
+#   deploy/release : handled by deploy.yml (snapshot + tag_release jobs)
 #
 # Adaptations from the GitLab original:
 #   - builders come from ghcr.io/iyxsh/zm/builder-tauri-* (not gitlab.local:5050);
