@@ -1,0 +1,117 @@
+# Build and publish ZM's Tauri builder images to GHCR.
+#
+# Chain: ghcr.io/iyxsh/ci-images/tc-node -> builder-tauri-linux / builder-tauri-android
+#
+# This is the GitHub counterpart of scripts/build-builder-images.sh. That script
+# targets gitlab.local:5050, requires a local Docker daemon and hard-codes the
+# Windows PAT file path. This workflow instead runs on a GitHub-hosted runner and
+# authenticates with GITHUB_TOKEN (packages: write).
+#
+# The Dockerfiles declare ARG CI_TC_NODE with the GitLab default; we override it
+# with the GHCR address via build-args, so the source files stay valid for the
+# GitLab side during dual-write.
+#
+# linux additionally bakes in the tauri-tools bundle (AppRun, linuxdeploy,
+# plugins and runtime) that eliminates the ~20min per-job GitHub download on the
+# original platform. GitHub runners can fetch these releases directly and fast.
+
+name: Build ZM Tauri builders (GHCR)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop
+      - master
+    paths:
+      - 'docker/Dockerfile.builder-tauri-*'
+      - '.github/workflows/build-builder-images.yml'
+
+concurrency:
+  group: build-zm-builders-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: iyxsh
+  TC_NODE: ghcr.io/iyxsh/ci-images/tc-node:latest
+
+jobs:
+  builder-linux:
+    name: builder-tauri-linux
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download tauri AppImage tools
+        run: |
+          set -euo pipefail
+          mkdir -p docker/tauri-tools
+          cd docker/tauri-tools
+          fetch() {
+            name="$1"; url="$2"
+            if [ -s "$name" ]; then echo "cached: $name"; return; fi
+            echo "fetching: $name"
+            curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o "$name" "$url"
+          }
+          fetch AppRun-x86_64 https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          fetch linuxdeploy-x86_64.AppImage https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-x86_64.AppImage
+          fetch linuxdeploy-plugin-gtk.sh https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
+          fetch linuxdeploy-plugin-gstreamer.sh https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/master/linuxdeploy-plugin-gstreamer.sh
+          fetch linuxdeploy-plugin-appimage.AppImage https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
+          fetch runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+          ls -la
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./docker
+          file: ./docker/Dockerfile.builder-tauri-linux
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          build-args: |
+            CI_TC_NODE=${{ env.TC_NODE }}
+          tags: ${{ env.REGISTRY }}/${{ env.OWNER }}/zm/builder-tauri-linux:latest
+
+  builder-android:
+    name: builder-tauri-android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./docker
+          file: ./docker/Dockerfile.builder-tauri-android
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          build-args: |
+            CI_TC_NODE=${{ env.TC_NODE }}
+          tags: ${{ env.REGISTRY }}/${{ env.OWNER }}/zm/builder-tauri-android:latest
