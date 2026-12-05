@@ -105,8 +105,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHA: ${{ github.sha }}
         run: |
-          run_id=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=${SHA}&status=success&per_page=1" \
-            --jq '.workflow_runs[0].id // empty')
+          # Restrict the lookup to the CI workflow. The deploy workflow itself
+          # also runs on the same sha and would otherwise be returned first,
+          # which yields a run without any dist artifacts.
+          run_id=""
+          for attempt in 1 2 3 4 5 6 7 8; do
+            run_id=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${SHA}&status=success&per_page=1" \
+              --jq '.workflow_runs[0].id // empty')
+            if [ -n "$run_id" ]; then
+              echo "found CI run ${run_id} for ${SHA}"
+              break
+            fi
+            echo "no successful CI run yet for ${SHA} (attempt ${attempt}); waiting 30s"
+            sleep 30
+          done
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
 
       - name: Download dist artifacts
